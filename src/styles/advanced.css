@@ -966,6 +966,10 @@
   color: #9d1736 !important;
   font-size: 12px;
 }
+.narrative-queue-controls { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin:12px 0; }
+.narrative-queue-controls select { padding:6px; }
+.narrative-queue-controls button { margin-left:auto; }
+.queue-overflow { display:block; color:#8c3820; }
 .narrative-layout {
   display: grid;
   grid-template-columns: minmax(330px, 0.85fr) minmax(430px, 1.15fr);

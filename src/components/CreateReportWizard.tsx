@@ -573,8 +573,7 @@ export function CreateReportWizard({
               <div className="wizard-note">
                 <strong>Draft editing remains available</strong>
                 <span>
-                  Published PDF export remains blocked until all narratives are
-                  approved, current, and fit their text boxes.
+                  To export with narrative flags, open the report editor, select Export PDF, and choose Export anyway.
                 </span>
               </div>
             </div>

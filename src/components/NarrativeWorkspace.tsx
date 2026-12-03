@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   NarrativeContextCategory,
   PublicNarrativeContext,
 } from "../report-engine/narratives/schema";
 import { NARRATIVE_PROMPT_PROFILES } from "../report-engine/narratives/schema";
+import { hasNarrativeOverflow, matchesReviewFilter, needsNarrativeReview, nextUnresolved, reviewFilters, type ReviewFilter } from "../report-engine/narratives/reviewQueue";
 import { narrativeHasUnresolvedWarnings } from "../report-engine/narratives/workflow";
 import { CHICAGO_SUBMARKETS } from "../report-engine/submarkets";
 import type {
@@ -179,12 +180,39 @@ const displayErrorDetail = (error: string, errorCode?: string) =>
     : error;
 
 export function NarrativeWorkspace({ instance, onChange, onDirtyChange }: Props) {
-  const [selectedMarketId, setSelectedMarketId] = useState(
-    instance.narratives[0]?.marketId ?? "overall-market",
-  );
-  const selected =
-    instance.narratives.find((item) => item.marketId === selectedMarketId) ??
-    instance.narratives[0]!;
+  if (!instance.narratives.length) return <p role="status">This report has no narratives to review.</p>;
+  return <NarrativeReview key={instance.id} instance={instance} onChange={onChange} onDirtyChange={onDirtyChange} />;
+}
+
+function NarrativeReview({ instance, onChange, onDirtyChange }: Props) {
+  const records = instance.narratives;
+  const [filter, setFilter] = useState<ReviewFilter>("all");
+  const cursorKey = `lee-report-studio.narrative-review.${instance.id}`;
+  const [selectedMarketId, setSelectedMarketId] = useState(() => {
+    let last: string | null = null;
+    try { last = window.sessionStorage.getItem(cursorKey); } catch { /* Storage is optional. */ }
+    const resume = records.find(record => record.marketId === last && needsNarrativeReview(record));
+    return (resume ?? nextUnresolved(records, last ?? "", "all") ?? records[0]).marketId;
+  });
+  const listRef = useRef<HTMLDivElement>(null);
+  const visibleRecords = records.filter(record => matchesReviewFilter(record, filter));
+  const selected = visibleRecords.find(record => record.marketId === selectedMarketId)
+    ?? nextUnresolved(records, selectedMarketId, filter) ?? visibleRecords[0]
+    ?? records.find(record => record.marketId === selectedMarketId) ?? records[0];
+  useEffect(() => {
+    if (!visibleRecords.length) return;
+    setSelectedMarketId(selected.marketId);
+    try { window.sessionStorage.setItem(cursorKey, selected.marketId); } catch { /* Private sessions may disable storage. */ }
+    const list = listRef.current;
+    const row = list?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (list && row) {
+      const bounds = list.getBoundingClientRect(), item = row.getBoundingClientRect();
+      const top = bounds.top + (list.firstElementChild?.clientHeight ?? 0);
+      if (item.top < top) list.scrollTop += item.top - top;
+      else if (item.bottom > bounds.bottom) list.scrollTop += item.bottom - bounds.bottom;
+    }
+  }, [cursorKey, selected.marketId, visibleRecords.length]);
+  const next = nextUnresolved(records, selected.marketId, filter);
   const [draftText, setDraftText] = useState(selected.text);
   useEffect(() => { onDirtyChange?.(draftText !== selected.text); }, [draftText, selected.text, onDirtyChange]);
   useEffect(() => {
@@ -220,10 +248,12 @@ export function NarrativeWorkspace({ instance, onChange, onDirtyChange }: Props)
   }, []);
   useEffect(() => {
     setContext(undefined);
+    let active = true;
     reportInstanceStore
       .context(instance.id, selected.marketId)
-      .then(setContext)
-      .catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)));
+      .then(value => { if (active) setContext(value); })
+      .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : String(reason)); });
+    return () => { active = false; };
   }, [instance.id, selected.marketId]);
   // Poll only this server. The Report Studio API polls the remote MCP and
   // imports the batch the moment ChatGPT submits it.
@@ -360,6 +390,16 @@ export function NarrativeWorkspace({ instance, onChange, onDirtyChange }: Props)
             confirmApproved: selected.status === "approved",
           }),
         );
+  const navigateReview = (marketId: string, nextFilter = filter) => {
+    if (draftText !== selected.text) {
+      setError("Save your narrative edit before changing the review queue.");
+      return;
+    }
+    setError(undefined);
+    setInstruction("");
+    setFilter(nextFilter);
+    setSelectedMarketId(marketId);
+  };
   const generateAll = async () => {
     if (chatGptMode) return startExternal("all");
     setBusy("all");
@@ -421,26 +461,37 @@ export function NarrativeWorkspace({ instance, onChange, onDirtyChange }: Props)
         </div>
       )}
       {error && <div className="narrative-error">{error}</div>}
+      <div className="narrative-queue-controls">
+        <label>Review filter <select value={filter} onChange={event => navigateReview(selected.marketId, event.target.value as ReviewFilter)}>
+          {(Object.keys(reviewFilters) as ReviewFilter[]).map(key => <option key={key} value={key}>
+            {reviewFilters[key]} ({records.filter(record => matchesReviewFilter(record, key)).length})
+          </option>)}
+        </select></label>
+        <span role="status">{records.filter(needsNarrativeReview).length} of {records.length} unresolved</span>
+        <button type="button" disabled={!next} onClick={() => next && navigateReview(next.marketId)}>Next unresolved</button>
+      </div>
+      {!visibleRecords.length ? <p role="status">No narratives match this filter. <button onClick={() => navigateReview(selected.marketId, "all")}>Show all narratives</button></p> :
       <div className="narrative-layout">
-        <div className="narrative-list" role="list" aria-label="Narrative markets">
+        <div className="narrative-list" ref={listRef} role="list" aria-label="Narrative markets">
           <div className="narrative-list-header">
             <span>Market</span><span>Status</span><span>Words</span><span>Warnings</span>
           </div>
-          {instance.narratives.map((record) => (
+          {visibleRecords.map((record) => (
             <button
               key={record.marketId}
               role="listitem"
               className={record.marketId === selected.marketId ? "selected" : ""}
-              onClick={() => { if(draftText !== selected.text) {setError("Save your narrative edit before selecting another market."); return;} setSelectedMarketId(record.marketId); }}
+              aria-current={record.marketId === selected.marketId ? "true" : undefined}
+              onClick={() => navigateReview(record.marketId)}
             >
-              <strong>{record.marketName}</strong>
+              <strong>{record.marketName}{hasNarrativeOverflow(record) && <small className="queue-overflow">Text overflow</small>}</strong>
               <span className={`narrative-status status-${record.status}`}>
                 {statusLabel(record.status)}
               </span>
               <span>{record.wordCount}</span>
               <span>
                 {(record.validationWarnings?.length ?? record.qualityFlags.length) +
-                  (record.overflow ? 1 : 0)}
+                  (hasNarrativeOverflow(record) ? 1 : 0)}
               </span>
             </button>
           ))}
@@ -566,7 +617,7 @@ export function NarrativeWorkspace({ instance, onChange, onDirtyChange }: Props)
             </details>
           )}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
