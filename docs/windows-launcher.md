@@ -21,9 +21,8 @@ bundled into the shortcut.
 ## Everyday use
 
 1. Double-click **Lee Report Studio** on your Desktop.
-2. A local launch page reports readiness, startup errors, and troubleshooting
-   logs. The report editor opens automatically once the API and built interface
-   respond. You can also use **Open Report Studio** on the launch page.
+2. Report Studio opens directly in Google Chrome when ready. If Chrome is unavailable,
+   the launcher opens the default browser. Use **Local app controls** for status and logs.
 3. Opening the shortcut again reuses the same launch session. It does not start
    another API server.
 4. Finish editing, confirm that changes are saved, then use **Stop local

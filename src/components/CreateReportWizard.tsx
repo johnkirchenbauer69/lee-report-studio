@@ -69,13 +69,19 @@ export function CreateReportWizard({
     ),
     [detailedSelected, setDetailedSelected] = useState<string[]>([]),
     [file, setFile] = useState<File>(),
+    [narrativeDirty, setNarrativeDirty] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string>(),
     [prepared, setPrepared] = useState<ReportInstance>();
+  useEffect(() => {
+    setPrepared(undefined);
+    setError(undefined);
+  }, [generationTemplate.id, generationTemplate.version, generationTemplate.checksum,
+    period, provider, file, calculationMode, calculationSelected, detailedSelected]);
   const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (canonicalTemplate(generationTemplate.id)) {
-      setDetailedSelected(q2Submarkets.map(item => item.name));
+      setDetailedSelected(q2Submarkets.map(item => chicagoSubmarketId(item.name)!));
       setProvider("ascendix");
     }
   }, [generationTemplate.id]);
@@ -189,7 +195,7 @@ export function CreateReportWizard({
             <h2>Create Report</h2>
             <p>Generate an editable report from validated market data.</p>
           </div>
-          <button aria-label="Close report wizard" onClick={onClose}>
+          <button disabled={busy || narrativeDirty} aria-label="Close report wizard" onClick={onClose}>
             ×
           </button>
         </header>
@@ -523,6 +529,7 @@ export function CreateReportWizard({
           )}
           {step === 5 && prepared && (
             <NarrativeWorkspace
+              onDirtyChange={setNarrativeDirty}
               instance={prepared}
               onChange={(instance) => {
                 setPrepared(instance);
@@ -535,7 +542,7 @@ export function CreateReportWizard({
               <div>
                 <span>Report</span>
                 <strong>
-                  {period} {market} Industrial Market Report
+                  {prepared.generationRequest.period} {prepared.generationRequest.market} Industrial Market Report
                 </strong>
               </div>
               <div>
@@ -546,7 +553,7 @@ export function CreateReportWizard({
                       (item) => item.status === "approved",
                     ).length
                   }{" "}
-                  approved / 19 required
+                  approved / {prepared.narratives.length} required
                 </strong>
               </div>
               <div>
@@ -570,6 +577,7 @@ export function CreateReportWizard({
         </div>
         <footer>
           <button
+            disabled={busy || narrativeDirty}
             onClick={step === 0 ? onClose : () => setStep((value) => value - 1)}
           >
             {step === 0 ? "Cancel" : "Back"}
@@ -607,7 +615,7 @@ export function CreateReportWizard({
                     : "Load & Validate Data"}
               </button>
             ) : step === 5 ? (
-              <button className="primary" onClick={() => setStep(6)}>
+              <button className="primary" disabled={narrativeDirty} onClick={() => setStep(6)}>
                 Review Report
               </button>
             ) : (

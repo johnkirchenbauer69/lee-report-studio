@@ -1,6 +1,7 @@
+import { writeAssetJson } from "./writeAssetJson.ts";
 import { displayAssetName } from "../../src/shared/assetNames.ts";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Asset } from "../../src/types/report.ts";
 import {
@@ -152,9 +153,7 @@ export class FileSystemAssetStore {
 
   private async save(assets: StoredAsset[]) {
     await mkdir(this.dataRoot, { recursive: true });
-    const temporary = `${this.manifestPath}.${randomUUID()}.tmp`;
-    await writeFile(temporary, JSON.stringify(assets, null, 2), "utf8");
-    await rename(temporary, this.manifestPath);
+    await writeAssetJson(this.manifestPath, assets);
   }
 
   resolve(asset: StoredAsset): string {

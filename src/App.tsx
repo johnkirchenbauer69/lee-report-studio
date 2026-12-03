@@ -57,7 +57,7 @@ import { localPersistence } from "./services/persistence";
 import { assetStorage } from "./services/assetStorage";
 import { exportReportPdf } from "./services/pdfExport";
 import { InDesignExport } from './components/InDesignExport';
-import { exportChromiumPdf, GeographicEmailExportError } from "./renderers/pdf/ChromiumPdfClient";
+import { exportChromiumPdf, PdfPublicationError } from "./renderers/pdf/ChromiumPdfClient";
 import {
   classifyExportError,
   describeExportFailure,
@@ -205,6 +205,7 @@ export default function App() {
   const stageRef = useRef<HTMLElement>(null);
   const [pendingLibraryPdf, setPendingLibraryPdf] = useState(false);
   const [templateSaving, setTemplateSaving] = useState(false);
+  const [pendingSwitch, setPendingSwitch] = useState<() => void>();
   const [templateDirty, setTemplateDirty] = useState(false);
   const [templateRecovered, setTemplateRecovered] = useState(false);
   const [template, setTemplate] = useState<ReportTemplate>(() => {
@@ -431,7 +432,7 @@ export default function App() {
     selectedIds.includes(element.id),
   );
   const selected = selectedElements[0];
-  const documentMutable = canMutateDocument({
+  const documentMutable = !templateSaving && !documentLoading && !pendingSwitch && canMutateDocument({
     mode: documentMode,
     templateStatus: activeTemplateRecord?.status,
     reportStatus: reportInstance?.status,
@@ -497,7 +498,7 @@ export default function App() {
         ]);
         setFuture([]);
         setLibrarySaveState("local");
-        setTemplateDirty(true);
+        if (documentMode === "master-template") setTemplateDirty(true);
       }
       const next = updater(current);
       latestTemplate.current = next;
@@ -617,13 +618,13 @@ export default function App() {
     const shouldWarn = ["dirty", "saving", "error", "conflict"].includes(
       reportSaveStatus,
     );
-    if (!shouldWarn && !templateDirty) return;
+    if (!shouldWarn && !templateDirty && !narrativeDirty) return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [reportSaveStatus, templateDirty]);
+  }, [reportSaveStatus, templateDirty, narrativeDirty]);
   useEffect(() => {
     installManagedFonts(template.assets ?? [])
       .then(setFontDiagnostics)
@@ -979,6 +980,7 @@ export default function App() {
     setTemplate(clone(previous.template));
     if (documentMode === "report-instance")
       stageReportDocument(previous.template, previous.manualOverrides);
+    else setTemplateDirty(true);
   }, [documentMode, documentMutable, future, past, stageReportDocument]);
   const redo = useCallback(() => {
     if (!documentMutable) return;
@@ -996,6 +998,7 @@ export default function App() {
     setTemplate(clone(next.template));
     if (documentMode === "report-instance")
       stageReportDocument(next.template, next.manualOverrides);
+    else setTemplateDirty(true);
   }, [documentMode, documentMutable, future, past, stageReportDocument]);
 
   const select = (id: string, additive: boolean) => {
@@ -1483,6 +1486,7 @@ export default function App() {
       setLibrarySaveState("saved");
       setLibrarySaveError(undefined);
       notify(`Template v${saved.version} saved to library`);
+      return true;
     } catch (error) {
       if (error instanceof TemplateSaveConflictError) {
         // Never silently overwrite, and never silently discard: the base
@@ -1577,9 +1581,19 @@ export default function App() {
       notify(error instanceof Error ? error.message : "Publish failed");
     }
   };
+  const switchDocument = (action: () => void) => {
+    if (documentLoading || templateSaving) return;
+    if (narrativeDirty || ["dirty", "saving", "error", "conflict"].includes(reportSaveStatusRef.current)) {
+      setOpenError("Finish saving your report edits before switching documents.");
+      return;
+    }
+    if (templateDirty && documentMode === "master-template") setPendingSwitch(() => action);
+    else action();
+  };
   const openTemplateVersion = async (summary: TemplateVersionSummary) => {
     try {
       openTemplateRecord(await templateStore.get(summary.id, summary.version));
+      return true;
     } catch (error) {
       notify(
         error instanceof Error ? error.message : "Template could not be opened",
@@ -1634,7 +1648,7 @@ export default function App() {
       notify("Open a master template before generating a report.");
       return;
     }
-    setShowWizard(true);
+    switchDocument(() => setShowWizard(true));
   };
   const performPdfExport = async (
     publicationTemplate: ReportTemplate,
@@ -1648,8 +1662,8 @@ export default function App() {
       try {
         await exportChromiumPdf(publicationTemplate, exportData, fileName);
       } catch (chromiumError) {
-        if (chromiumError instanceof GeographicEmailExportError) {
-          notify(chromiumError.message);
+        if (chromiumError instanceof PdfPublicationError || publicationTemplate.id === "industrial-market-geographic") {
+          setOpenError(chromiumError instanceof Error ? chromiumError.message : "Geographic PDF export failed. Please retry.");
           return;
         }
         chromiumFailure = classifyExportError("chromium", chromiumError);
@@ -2066,12 +2080,6 @@ export default function App() {
     return () => window.removeEventListener("popstate", back);
   }, []);
   const openReportFromLibrary = async (id: string, pdf = false) => {
-    if (["dirty", "saving", "error", "conflict"].includes(reportSaveStatusRef.current)) {
-      setOpenError("Finish saving the current report before opening another. Your current document is retained."); return;
-    }
-    if (documentMode === "master-template" && templateDirty) {
-      setOpenError("Save the current template draft or create a new version before opening another document."); return;
-    }
     setDocumentLoading(true); setOpenError("");
     try {
       const restored = await reportInstanceStore.get(id);
@@ -2093,7 +2101,7 @@ export default function App() {
   };
   const createReportDraft = async (id: string) => {
     if (documentLoading) return;
-    if (narrativeDirty || templateDirty || ["dirty", "saving", "error", "conflict"].includes(reportSaveStatusRef.current)) {
+    if (narrativeDirty || ["dirty", "saving", "error", "conflict"].includes(reportSaveStatusRef.current)) {
       setOpenError("Finish saving your current document before creating a draft."); return;
     }
     setDocumentLoading(true); setOpenError("");
@@ -2129,9 +2137,8 @@ export default function App() {
     ? ({clean:"Saved",dirty:"Unsaved Changes",saving:"Saving…",saved:"Saved",error:"Save Failed",conflict:"Conflict"}[reportSaveStatus])
     : templateSaving ? "Saving…" : librarySaveState === "conflict" ? "Conflict" : librarySaveState === "error" ? "Save Failed" : activeTemplateRecord?.status !== "draft" && activeTemplateRecord ? "Published / Read Only" : templateDirty ? "Unsaved Changes" : templateRecovered || librarySaveState === "local" ? "Local Recovery Available" : "Saved";
   const openMasterFromHub = async (record: TemplateVersionSummary) => {
-    if (templateDirty || ["dirty","saving","error","conflict"].includes(reportSaveStatusRef.current)) { setOpenError("Save your current document before opening another template. Your edits are retained."); return; }
     setDocumentLoading(true); setOpenError("");
-    try { await openTemplateVersion(record); reportInstanceStore.forget(); navigate("editor"); }
+    try { if (await openTemplateVersion(record)) { reportInstanceStore.forget(); navigate("editor"); } }
     finally { setDocumentLoading(false); }
   };
   const sidebar = () => {
@@ -2484,10 +2491,10 @@ export default function App() {
                       </small>
                     </div>
                     <div className="template-version-actions">
-                      <button onClick={() => openTemplateVersion(record)}>
+                      <button onClick={() => switchDocument(() => openMasterFromHub(record))}>
                         {record.status === "draft" ? "Open Draft" : "Open"}
                       </button>
-                      <button onClick={() => createDraftFromVersion(record)}>
+                      <button onClick={() => switchDocument(() => createDraftFromVersion(record))}>
                         {record.status === "draft"
                           ? "Create New Version"
                           : "Create Draft From Version"}
@@ -2521,13 +2528,13 @@ export default function App() {
                           <div role="menu">
                             <button
                               role="menuitem"
-                              onClick={() => openTemplateVersion(record)}
+                              onClick={() => switchDocument(() => openMasterFromHub(record))}
                             >
                               Open version
                             </button>
                             <button
                               role="menuitem"
-                              onClick={() => createDraftFromVersion(record)}
+                              onClick={() => switchDocument(() => createDraftFromVersion(record))}
                             >
                               Duplicate as new draft
                             </button>
@@ -2777,8 +2784,24 @@ export default function App() {
   return (
     <div className="app-shell redesigned-app" onClick={() => setContextMenu(undefined)}>
       <GlobalNavigation destination={destination === "editor" ? documentMode === "master-template" ? "templates" : "reports" : destination} onNavigate={navigate} />
+      {pendingSwitch && <ReviewDialog title="Save your template edits?" onClose={() => { if (!templateSaving) setPendingSwitch(undefined); }}>
+        <p>Save your changes to the current draft before switching, or discard them.</p>
+        {librarySaveError && <p role="alert">{librarySaveError}</p>}
+        <button disabled={templateSaving} onClick={() => setPendingSwitch(undefined)}>Keep editing</button>
+        <button disabled={templateSaving} onClick={() => {
+          if (activeTemplateRecord) {
+            templateRecovery.clear(activeTemplateRecord.id, activeTemplateRecord.version);
+            openTemplateRecord(activeTemplateRecord);
+          }
+          setPendingSwitch(undefined);
+          pendingSwitch();
+        }}>Discard and switch</button>
+        <button className="primary-button" disabled={templateSaving} onClick={async () => {
+          if (await saveMasterTemplate()) { setPendingSwitch(undefined); pendingSwitch(); }
+        }}>Save and switch</button>
+      </ReviewDialog>}
       {openError && <div className="application-error" role="alert">{openError}<button onClick={() => setOpenError("")}>Dismiss</button></div>}
-      {destination !== "editor" && <ApplicationHub destination={destination} templates={templateLibrary} onNavigate={navigate} onCreate={() => { navigate("editor"); startCreateReport(); }} onOpenReport={openReportFromLibrary} onCreateReportDraft={createReportDraft} onOpenTemplate={openMasterFromHub} onCreateVersion={async record => { if(templateDirty || ["dirty","saving","error","conflict"].includes(reportSaveStatusRef.current)) { setOpenError("Save your current document before creating a version."); return; } await createDraftFromVersion(record); navigate("editor"); }} onRename={renameTemplateVersion} onDeleteDraft={setDraftToDelete} loadingDocument={documentLoading} />}
+      {destination !== "editor" && <ApplicationHub destination={destination} templates={templateLibrary} onNavigate={navigate} onCreate={() => { navigate("editor"); startCreateReport(); }} onOpenReport={(id, pdf) => switchDocument(() => openReportFromLibrary(id, pdf))} onCreateReportDraft={id => switchDocument(() => createReportDraft(id))} onOpenTemplate={record => switchDocument(() => openMasterFromHub(record))} onCreateVersion={record => switchDocument(async () => { await createDraftFromVersion(record); navigate("editor"); })} onRename={renameTemplateVersion} onDeleteDraft={setDraftToDelete} loadingDocument={documentLoading} />}
       <div className="editor-surface" hidden={destination !== "editor"}>
       <header className="document-header">
         <button onClick={() => navigate(reportInstance ? "reports" : "templates")}>← {reportInstance ? "Reports" : "Templates"}</button>
@@ -2952,7 +2975,7 @@ export default function App() {
         >
           <button className="panel-close" aria-label="Collapse tools panel" onClick={() => setLeftCollapsed(true)}>‹</button>
           {sidebar()}
-          <button className="reset-link" onClick={reset}>
+          <button className="reset-link" onClick={() => switchDocument(reset)}>
             Restore sample document
           </button>
         </aside>

@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { writeAssetJson } from "./writeAssetJson.ts";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 /**
@@ -36,8 +36,9 @@ export class SalesforceImageIndex {
         string,
         string
       >;
-    } catch {
-      return {};
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+      throw error;
     }
   }
 
@@ -51,9 +52,7 @@ export class SalesforceImageIndex {
       const map = await this.load();
       map[salesforceId] = assetId;
       await mkdir(this.dataRoot, { recursive: true });
-      const temporary = `${this.indexPath}.${randomUUID()}.tmp`;
-      await writeFile(temporary, JSON.stringify(map, null, 2), "utf8");
-      await rename(temporary, this.indexPath);
+      await writeAssetJson(this.indexPath, map);
     });
   }
 }

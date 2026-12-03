@@ -1,5 +1,6 @@
 import http from 'node:http';
 import net from 'node:net';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
@@ -25,9 +26,13 @@ const log = async message => {
 const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const browser = destination => {
   if (process.argv.includes('--no-open')) return;
-  const child = process.platform === 'win32'
-    ? spawn('rundll32.exe', ['url.dll,FileProtocolHandler', destination], {windowsHide:true, stdio:'ignore'})
-    : spawn('xdg-open', [destination], {stdio:'ignore'});
+  const chrome = process.platform === 'win32' && [process.env.PROGRAMFILES,
+    process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter(Boolean)
+    .map(base => path.join(base, 'Google/Chrome/Application/chrome.exe')).find(existsSync);
+  const child = chrome ? spawn(chrome, [destination], {stdio:'ignore', detached:true})
+    : process.platform === 'win32'
+      ? spawn('rundll32.exe', ['url.dll,FileProtocolHandler', destination], {windowsHide:true, stdio:'ignore'})
+      : spawn('xdg-open', [destination], {stdio:'ignore'});
   child.on('error', e => void log(`Browser could not open: ${e.message}. Open ${destination}`));
   child.unref();
 };
@@ -92,7 +97,6 @@ try {
   if(process.platform==='win32') spawn('wscript.exe',[path.join(root,'scripts/windows/LaunchError.vbs'),`Lee Report Studio could not start. Port ${port} is already in use or unavailable. No processes were stopped. Logs: ${logFile}`],{windowsHide:true});
   process.exit(1);
 }
-browser(url);
 try {
   await access(path.join(root,'dist/index.html'));
   await access(path.join(root,'node_modules/tsx/dist/loader.mjs'));
@@ -122,4 +126,4 @@ try {
     } catch {await new Promise(resolve=>setTimeout(resolve,300));}
   }
   if(state==='starting') throw new Error('Startup did not become ready within 60 seconds. Review logs; do not start a second server.');
-} catch(e) {state='failed';error=e.code==='ENOENT'?'One-time setup is incomplete. Double-click scripts/windows/Install.cmd to install dependencies and build the app.':e.message;await log(error);}
+} catch(e) {state='failed';error=e.code==='ENOENT'?'One-time setup is incomplete. Double-click scripts/windows/Install.cmd to install dependencies and build the app.':e.message;await log(error);browser(url);}
