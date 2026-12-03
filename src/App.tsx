@@ -43,6 +43,7 @@ import { CanvasElement } from "./components/CanvasElement";
 import type { NarrativeFitListener } from "./components/useNarrativeFontFit";
 import { ApplicationHub, GlobalNavigation, type Destination } from "./components/ApplicationHub";
 import { NarrativeWorkspace } from "./components/NarrativeWorkspace";
+import { DraftReview } from "./components/DraftReview";
 import { ReviewDialog } from "./components/ReviewDialog";
 import { pageSection, fitPageZoom } from "./engine/workspaceLayout";
 import { displayAssetName } from "./shared/assetNames";
@@ -170,6 +171,10 @@ function hydrate(input: ReportTemplate): ReportTemplate {
   };
 }
 
+function normalizePublishedForComparison(published: ReportTemplate, draft: ReportTemplate) {
+  return hydrate({ ...published, assets: draft.assets });
+}
+
 type LeftTab =
   | "templates"
   | "elements"
@@ -198,6 +203,7 @@ export default function App() {
   const [pageSearch, setPageSearch] = useState("");
   const [templateFilter, setTemplateFilter] = useState("draft");
   const [showPublishReport, setShowPublishReport] = useState(false);
+  const [draftReview, setDraftReview] = useState<"compare" | "preview">();
   const [showPublishReview, setShowPublishReview] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [showNarratives, setShowNarratives] = useState(false);
@@ -1974,6 +1980,7 @@ export default function App() {
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
+      if (document.querySelector('[aria-modal="true"]')) return;
       const target = event.target as HTMLElement;
       const mod = event.ctrlKey || event.metaKey;
       const isFormControl = ["INPUT", "TEXTAREA", "SELECT"].includes(
@@ -2807,7 +2814,7 @@ export default function App() {
         <button onClick={() => navigate(reportInstance ? "reports" : "templates")}>← {reportInstance ? "Reports" : "Templates"}</button>
         <div className="document-identity"><strong>{reportInstance ? template.name : activeTemplateRecord?.label || template.name}</strong><span>{reportInstance ? `Report · ${reportInstance.generationRequest.period} · ${reportInstance.status}` : `Template · v${activeTemplateRecord?.version ?? template.version} · ${activeTemplateRecord?.status ?? "local recovery"}`}</span></div>
         <div className={`document-save-state state-${saveLabel.toLowerCase().replace(/[^a-z]/g, "")}`} role="status" title={reportSaveError || librarySaveError}><strong>{saveLabel}</strong>{reportInstance && reportLastSavedAt && reportSaveStatus === "saved" && <small>{new Date(reportLastSavedAt).toLocaleTimeString()}</small>}{templateRecovered && templateDirty && <small>Recovered locally · save draft to keep</small>}{(reportSaveError || librarySaveError) && <small>{reportSaveError || librarySaveError}</small>}{reportSaveStatus === "error" && <button onClick={() => runReportSaveRef.current()}>Retry save</button>}</div>
-        <div className="document-actions">{reportInstance ? <>{reportInstance.status === "published" && <button disabled={documentLoading} onClick={() => createReportDraft(reportInstance.id)}>Create draft from published report</button>}<button disabled={reportInstance.status === "published"} onClick={() => setShowNarratives(true)}>Narratives</button><button onClick={async () => { try { const response = await fetch(`/api/templates/${encodeURIComponent(reportInstance.templateId)}/versions/${encodeURIComponent(reportInstance.templateVersion)}/archive-older`, { method: "POST" }); const body = await response.json(); if (!response.ok) throw new Error(body.error || "Cleanup failed."); setTemplateLibrary(await templateStore.list()); notify(`${body.archived} older templates archived. They remain available in History.`); } catch (e) { setOpenError((e as Error).message); } }}>Archive older templates</button><button disabled={reportInstance.status === "published" || narrativeDirty || ["dirty","saving","error","conflict"].includes(reportSaveStatus)} onClick={() => setShowPublishReport(true)}>{reportInstance.status === "published" ? "Published report" : "Publish Report"}</button><a href={`/?marketAssets=1&report=${encodeURIComponent(reportInstance.id)}`}>Export Market Assets</a></> : <><button disabled={activeTemplateRecord?.status !== "draft" || templateSaving} onClick={saveMasterTemplate}>Save Draft</button><button disabled={!activeTemplateRecord} onClick={() => saveAsNewTemplateVersion()}>Save as New Version</button><button disabled={activeTemplateRecord?.status !== "draft"} onClick={() => setShowPublishReview(true)}>Publish Template</button></>}
+        <div className="document-actions">{reportInstance ? <>{reportInstance.status === "published" && <button disabled={documentLoading} onClick={() => createReportDraft(reportInstance.id)}>Create draft from published report</button>}<button disabled={reportInstance.status === "published"} onClick={() => setShowNarratives(true)}>Narratives</button><button onClick={async () => { try { const response = await fetch(`/api/templates/${encodeURIComponent(reportInstance.templateId)}/versions/${encodeURIComponent(reportInstance.templateVersion)}/archive-older`, { method: "POST" }); const body = await response.json(); if (!response.ok) throw new Error(body.error || "Cleanup failed."); setTemplateLibrary(await templateStore.list()); notify(`${body.archived} older templates archived. They remain available in History.`); } catch (e) { setOpenError((e as Error).message); } }}>Archive older templates</button><button disabled={reportInstance.status === "published" || narrativeDirty || ["dirty","saving","error","conflict"].includes(reportSaveStatus)} onClick={() => setShowPublishReport(true)}>{reportInstance.status === "published" ? "Published report" : "Publish Report"}</button><a href={`/?marketAssets=1&report=${encodeURIComponent(reportInstance.id)}`}>Export Market Assets</a></> : <>{activeTemplateRecord?.status === "draft" && <button onClick={() => setDraftReview("compare")}>Compare &amp; preview</button>}<button disabled={activeTemplateRecord?.status !== "draft" || templateSaving} onClick={saveMasterTemplate}>Save Draft</button><button disabled={!activeTemplateRecord} onClick={() => saveAsNewTemplateVersion()}>Save as New Version</button><button disabled={activeTemplateRecord?.status !== "draft"} onClick={() => setShowPublishReview(true)}>Publish Template</button></>}
         {reportInstance && ["industrial-market-classic","industrial-market-geographic"].includes(reportInstance.templateId) && <InDesignExport key={reportInstance.id} reportId={reportInstance.id} revision={reportInstance.revision} disabled={documentLoading || narrativeDirty || ["dirty","saving","error","conflict"].includes(reportSaveStatus)} />}
         <button onClick={() => setLeftTab("validate")}>Review / Validate</button><button className="primary-button" disabled={exportingPdf || documentLoading} onClick={downloadPdf}>{exportingPdf ? "Rendering…" : "Export PDF"}</button></div>
       </header>
@@ -3325,6 +3332,10 @@ export default function App() {
       </div>
       {documentLoading && destination === "editor" && <div className="document-loading" role="status"><BrandLogo /><p>Loading Document…</p></div>}
       {showPublishReport && reportInstance && <ReviewDialog title="Publish Report" onClose={() => !publishing && setShowPublishReport(false)}><p>Finalize {reportInstance.generationRequest.market} · {reportInstance.generationRequest.period}. Your saved pages, narratives, source snapshot and manual overrides will be preserved. This edition will be read-only in the Reports library.</p><p>Review warnings before publishing. Publishing records your finalized edition locally; it does not upload it to a public website.</p><button disabled={publishing} onClick={() => setShowPublishReport(false)}>Keep editing</button><button className="primary-button" disabled={publishing} onClick={async () => { setPublishing(true); try { if (["dirty","saving","error","conflict"].includes(reportSaveStatusRef.current)) throw new Error("Wait for report changes to finish saving before publishing."); const saved = latestReportInstance.current ?? reportInstance; handleReportInstanceChange(await reportInstanceStore.publish(saved.id, saved.revision)); setShowPublishReport(false); } catch (e) { setOpenError((e as Error).message); } finally { setPublishing(false); } }}>{publishing ? "Publishing…" : "Confirm Publish Report"}</button></ReviewDialog>}
+      {draftReview && activeTemplateRecord?.status === "draft" && <DraftReview
+        draft={template} initialView={draftReview}
+        normalizePublished={normalizePublishedForComparison}
+        onClose={() => setDraftReview(undefined)} />}
       {showPublishReview && <ReviewDialog title="Publish Template" onClose={() => !publishing && setShowPublishReview(false)}><h3>{activeTemplateRecord?.label || template.name}</h3><p>Version {activeTemplateRecord?.version} · Future reports only</p><p>Publishing makes this version read-only. Existing saved reports keep their pinned template and content.</p><p>{validations.filter(v=>v.level === "blocking" || v.level === "error").length} blocking issues · {validations.filter(v=>v.level === "warning").length} warnings in document checks. PDF export runs additional font and image checks.</p><ul>{validations.filter(v=>v.level !== "ok" && v.level !== "info").map((v,i)=><li key={i}>{v.message}</li>)}</ul><button disabled={publishing} onClick={() => setShowPublishReview(false)}>Keep editing</button><button className="primary-button" disabled={publishing} onClick={async () => { setPublishing(true); await publishMasterTemplate(); setPublishing(false); setShowPublishReview(false); }}>{publishing ? "Publishing…" : "Confirm Publish"}</button></ReviewDialog>}
       {showNarratives && reportInstance && <ReviewDialog title="Report Narratives" onClose={() => { if(narrativeDirty) { setOpenError("Save the narrative edit before returning to the report."); return; } setShowNarratives(false); }} wide><p>{template.name}</p><NarrativeWorkspace instance={reportInstance} onChange={handleReportInstanceChange} onDirtyChange={setNarrativeDirty} /><p role="status">{narrativeDirty ? "Unsaved narrative changes · choose Save Edit before returning" : "Narrative edits saved"}</p><button disabled={narrativeDirty} onClick={() => setShowNarratives(false)}>Return to report</button></ReviewDialog>}
       {toast && <div className="toast" role="status">{toast}</div>}

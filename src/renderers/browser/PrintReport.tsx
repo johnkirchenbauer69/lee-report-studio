@@ -55,10 +55,12 @@ export function PrintPages({
   template,
   data,
   manualOverrides,
+  pageIndex,
 }: {
   template: ReportTemplate;
   data: unknown;
   manualOverrides?: ManualOverride[];
+  pageIndex?: number;
 }) {
   const [fontsReady, setFontsReady] = useState(false);
   const [fontError, setFontError] = useState<string>();
@@ -84,7 +86,8 @@ export function PrintPages({
       }
       frame.dataset.geographicTextOverflow = String(overflows());
     }
-  }, [fontsReady, template, data, manualOverrides, nativePage]);
+  }, [fontsReady, template, data, manualOverrides, nativePage, pageIndex]);
+  const selectedPage = pageIndex ?? nativePage;
   const visiblePages = template.pages.filter((page) => !page.hidden);
   useEffect(() => {
     if (nativePage === undefined) return;
@@ -123,7 +126,7 @@ export function PrintPages({
       data-render-ready={fontsReady ? "true" : "false"}
       data-native-page={nativePage}
     >
-      {(nativePage === undefined ? visiblePages : visiblePages.slice(nativePage, nativePage + 1))
+      {(selectedPage === undefined ? visiblePages : visiblePages.slice(selectedPage, selectedPage + 1))
         .map((page) => (
           <section
             key={page.id}

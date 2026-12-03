@@ -103,6 +103,43 @@ export function reconcileSources(
   };
 }
 
+export function buildDraftReportLayout(
+  template: ReportTemplate,
+  report: Parameters<typeof prepareTemplateForReport>[1],
+  presentationData: unknown,
+  provider: ReportGenerationRequest["source"]["provider"],
+  pageSelection?: ReportGenerationRequest["pageSelection"],
+) {
+  const preparedTemplate = prepareTemplateForReport(
+    template,
+    report,
+    presentationData,
+    provider,
+  );
+
+  const expandedPages = expandTemplatePages(
+    preparedTemplate,
+    presentationData,
+    pageSelection,
+  );
+  // Content-aware Market Highlights layout: collapses empty property-card
+  // sections to a compact strip and reallocates the reclaimed height to
+  // populated sections, instead of padding to a fixed 3x3 placeholder grid.
+  const highlightLayoutPages = applyMarketHighlightLayout(
+    expandedPages,
+    presentationData,
+  );
+  // The layout pass above can introduce new text elements (empty-state
+  // labels) after font governance already ran in prepareTemplateForReport.
+  // Re-pin managed fonts so every text element -- original or newly added --
+  // carries the same governed fontAssetId/fontChecksum before publication.
+  return normalizeReportTemplateFonts(
+    { ...preparedTemplate, pages: highlightLayoutPages },
+    preparedTemplate.assets ?? [],
+  );
+
+}
+
 export async function generateReportInstance(
   template: ReportTemplate,
   request: ReportGenerationRequest,
@@ -218,38 +255,8 @@ export async function generateReportInstance(
     })),
   };
   const presentationData = buildPresentationModel(narrativeReadyReport);
-  const preparedTemplate = prepareTemplateForReport(
-    template,
-    narrativeReadyReport,
-    presentationData,
-    providerResult.provider,
-  );
-
-  progress(
-    onProgress,
-    "expanding",
-    "Expanding selected detail pages and repeating components",
-  );
-  const expandedPages = expandTemplatePages(
-    preparedTemplate,
-    presentationData,
-    request.pageSelection,
-  );
-  // Content-aware Market Highlights layout: collapses empty property-card
-  // sections to a compact strip and reallocates the reclaimed height to
-  // populated sections, instead of padding to a fixed 3x3 placeholder grid.
-  const highlightLayoutPages = applyMarketHighlightLayout(
-    expandedPages,
-    presentationData,
-  );
-  // The layout pass above can introduce new text elements (empty-state
-  // labels) after font governance already ran in prepareTemplateForReport.
-  // Re-pin managed fonts so every text element -- original or newly added --
-  // carries the same governed fontAssetId/fontChecksum before publication.
-  const pages = normalizeReportTemplateFonts(
-    { ...preparedTemplate, pages: highlightLayoutPages },
-    preparedTemplate.assets ?? [],
-  ).pages;
+  progress(onProgress, "expanding", "Expanding selected detail pages and repeating components");
+  const { pages } = buildDraftReportLayout(template, narrativeReadyReport, presentationData, providerResult.provider, request.pageSelection);
 
   progress(onProgress, "creating", "Creating versioned report instance");
   const instance: ReportInstance = {
