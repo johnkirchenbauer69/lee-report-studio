@@ -56,9 +56,10 @@ import { ReconciliationDrilldown } from "./components/ReconciliationDrilldown";
 import { validatePage } from "./engine/validation";
 import { localPersistence } from "./services/persistence";
 import { assetStorage } from "./services/assetStorage";
-import { exportReportPdf } from "./services/pdfExport";
+import { PDFDocument } from "pdf-lib";
+import { createReportPdfBytes } from "./services/pdfExport";
 import { InDesignExport } from './components/InDesignExport';
-import { exportChromiumPdf, PdfPublicationError } from "./renderers/pdf/ChromiumPdfClient";
+import { renderPdfWithProgress, PdfPublicationError } from "./renderers/pdf/ChromiumPdfClient";
 import {
   classifyExportError,
   describeExportFailure,
@@ -236,6 +237,11 @@ export default function App() {
   const [tableEditingId, setTableEditingId] = useState<string>();
   const [tableSelection, setTableSelection] = useState<TableSelection>();
   const [draggedPageId, setDraggedPageId] = useState<string>();
+  const [pdfStage, setPdfStage] = useState("");
+  const [finishedPdf, setFinishedPdf] = useState<{ url: string; name: string; pages: number; bytes: number; warnings: number }>();
+  useEffect(() => () => {
+    if (finishedPdf) URL.revokeObjectURL(finishedPdf.url);
+  }, [finishedPdf]);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [showWizard, setShowWizard] = useState(false);
   const [reportData, setReportData] = useState(() => sampleData);
@@ -1663,10 +1669,12 @@ export default function App() {
   ) => {
     setExportingPdf(true);
     try {
-      const fileName = `${template.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.pdf`;
+      setPdfStage("Sending report to the PDF renderer");
+      let blob: Blob;
+      const fileName = `${publicationTemplate.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.pdf`;
       let chromiumFailure: ReturnType<typeof classifyExportError> | undefined;
       try {
-        await exportChromiumPdf(publicationTemplate, exportData, fileName);
+        blob = await renderPdfWithProgress(publicationTemplate, exportData, setPdfStage);
       } catch (chromiumError) {
         if (chromiumError instanceof PdfPublicationError || publicationTemplate.id === "industrial-market-geographic") {
           setOpenError(chromiumError instanceof Error ? chromiumError.message : "Geographic PDF export failed. Please retry.");
@@ -1678,7 +1686,9 @@ export default function App() {
           chromiumFailure,
         );
         try {
-          await exportReportPdf(publicationTemplate, exportData, fileName);
+          setPdfStage("Rendering PDF with the backup renderer");
+          const bytes = await createReportPdfBytes(publicationTemplate, exportData);
+          blob = new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
         } catch (fallbackError) {
           const fallbackFailure = classifyExportError(
             "fallback",
@@ -1692,9 +1702,14 @@ export default function App() {
           return;
         }
       }
-      notify(
-        `${template.pages.filter((item) => !item.hidden).length}-page PDF exported${warningCount ? ` · ${warningCount} QA warning${warningCount === 1 ? "" : "s"} acknowledged` : ""}`,
-      );
+      setPdfStage("Verifying the finished file");
+      const pages = (await PDFDocument.load(await blob.arrayBuffer())).getPageCount();
+      const url = URL.createObjectURL(blob);
+      setFinishedPdf({ url, name: fileName, pages, bytes: blob.size, warnings: warningCount });
+      const download = document.createElement("a");
+      download.href = url;
+      download.download = fileName;
+      download.click();
     } catch (error) {
       console.error("PDF export failed unexpectedly.", error);
       notify("The PDF could not be generated.");
@@ -1703,6 +1718,8 @@ export default function App() {
     }
   };
   const downloadPdf = async () => {
+    setFinishedPdf(undefined);
+    setPdfStage("Preparing report data");
     setExportingPdf(true);
     try {
       // Snapshot integrity: never combine narratives reviewed against one
@@ -1729,6 +1746,7 @@ export default function App() {
         }), exportInstance.manualOverrides);
       }
       const publicationTemplate = prepareTemplateForPublication(template, exportInstance?.manualOverrides ?? []);
+      setPdfStage("Checking report for export");
       const issues = await runExportPreflight(publicationTemplate);
       setPreflightIssues(issues);
       const readinessAdvisories =
@@ -3400,6 +3418,20 @@ export default function App() {
           </section>
         </div>
       )}
+      {(exportingPdf || finishedPdf) && <aside className="pdf-export-status" aria-label="PDF export">
+        <div role="status">
+          <strong>{exportingPdf ? "Exporting PDF" : "PDF ready"}</strong>
+          {exportingPdf ? <span>{pdfStage}…</span> : finishedPdf && <>
+            <span>{finishedPdf.name}</span>
+            <span>{finishedPdf.pages} {finishedPdf.pages === 1 ? "page" : "pages"} · {(finishedPdf.bytes / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 3 })} MB</span>
+            {finishedPdf.warnings > 0 && <small>{finishedPdf.warnings} QA {finishedPdf.warnings === 1 ? "warning" : "warnings"} acknowledged</small>}
+          </>}
+        </div>
+        {!exportingPdf && finishedPdf && <footer>
+          <a href={finishedPdf.url} download={finishedPdf.name}>Download PDF</a>
+          <button onClick={() => setFinishedPdf(undefined)}>Dismiss</button>
+        </footer>}
+      </aside>}
       {pendingPdfExport && (
         <div className="wizard-backdrop" role="presentation">
           <section

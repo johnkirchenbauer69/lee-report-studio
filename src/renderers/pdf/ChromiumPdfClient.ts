@@ -9,11 +9,11 @@ export class ChromiumPdfClient implements ReportRenderer<
 > {
   async render(
     input: { template: ReportTemplate; data: unknown; title: string },
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; progressId?: string; onReceive?: () => void },
   ) {
     const response = await fetch("/api/render/pdf", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...(options?.progressId && { "x-lee-export-id": options.progressId }) },
       body: JSON.stringify(input),
       signal: options?.signal,
     });
@@ -27,6 +27,7 @@ export class ChromiumPdfClient implements ReportRenderer<
       }
       throw new Error(failure.error ?? "PDF renderer unavailable");
     }
+    options?.onReceive?.();
     const blob = await response.blob();
     if (!blob.type.startsWith("application/pdf") || await blob.slice(0, 5).text() !== "%PDF-")
       throw new PdfPublicationError("The renderer did not return a valid PDF. Please retry.");
@@ -36,20 +37,29 @@ export class ChromiumPdfClient implements ReportRenderer<
   }
 }
 
-export async function exportChromiumPdf(
+export async function renderPdfWithProgress(
   template: ReportTemplate,
   data: unknown,
-  fileName: string,
+  onStage: (stage: string) => void,
 ) {
-  const blob = await new ChromiumPdfClient().render({
-    template,
-    data,
-    title: template.name,
-  });
-  const url = URL.createObjectURL(blob),
-    anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = fileName;
-  anchor.click();
-  URL.revokeObjectURL(url);
+  const id = crypto.randomUUID();
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout>;
+  const poll = async () => {
+    try {
+      const response = await fetch(`/api/render/pdf/progress/${id}`, { signal: controller.signal, cache: "no-store" });
+      if (response.ok) {
+        const { stage } = await response.json();
+        if (!controller.signal.aborted && typeof stage === "string") onStage(stage);
+      }
+    } catch { /* The PDF request remains authoritative if a status update is unavailable. */ }
+    if (!controller.signal.aborted) timer = setTimeout(poll, 650);
+  };
+  const stop = () => { controller.abort(); clearTimeout(timer); };
+  timer = setTimeout(poll, 350);
+  try {
+    return await new ChromiumPdfClient().render({ template, data, title: template.name }, {
+      progressId: id, onReceive: () => { stop(); onStage("Receiving finished PDF"); },
+    });
+  } finally { stop(); }
 }

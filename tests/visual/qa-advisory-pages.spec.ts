@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { PDFDocument } from "pdf-lib";
 import { sampleTemplate } from "../../src/data/sampleTemplate";
 
 async function openCompleteFixture(page: import("@playwright/test").Page) {
@@ -99,5 +101,16 @@ test("warnings can be reviewed or explicitly accepted without individual dismiss
   await expect(dialog).toBeVisible();
   const download = page.waitForEvent("download", { timeout: 120_000 });
   await dialog.getByRole("button", { name: "Export anyway" }).click();
-  await download;
+  const status = page.getByRole("complementary", { name: "PDF export" });
+  const file = await download;
+  const bytes = await readFile((await file.path())!);
+  const pages = (await PDFDocument.load(bytes)).getPageCount();
+  const size = (bytes.length / 1_000_000).toLocaleString("en-US", { maximumFractionDigits: 3 });
+  await expect(status).toContainText("PDF ready");
+  await expect(status).toContainText(`${pages} ${pages === 1 ? "page" : "pages"} · ${size} MB`);
+  const repeat = page.waitForEvent("download");
+  await status.getByRole("link", { name: "Download PDF" }).click();
+  expect((await readFile((await (await repeat).path())!)).equals(bytes)).toBe(true);
+  await status.getByRole("button", { name: "Dismiss" }).click();
+  await expect(status).toBeHidden();
 });

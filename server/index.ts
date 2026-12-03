@@ -297,12 +297,38 @@ app.get("/api/render-jobs/:id", (request, response) => {
     ? response.json(job)
     : response.status(404).json({ error: "Render job not found" });
 });
+// Progress exists only for the lifetime of an opted-in PDF request.
+const pdfStageLabels: Record<string, string> = {
+  launch: "Starting PDF renderer",
+  navigation: "Loading report pages",
+  "report-ready": "Preparing report pages",
+  "fonts-and-images": "Loading fonts and images",
+  "narrative-refit": "Fitting narrative text",
+  "layout-validation": "Checking page layout",
+  "pdf-print": "Rendering PDF pages",
+  "pdf-metadata": "Optimizing PDF artwork",
+};
+const pdfProgress = new Map<string, string>();
+app.get("/api/render/pdf/progress/:id", (request, response) => {
+  response.setHeader("Cache-Control", "no-store");
+  response.json({ stage: pdfProgress.get(request.params.id) ?? null });
+});
 app.post("/api/render/pdf", async (request, response) => {
   const body = request.body as Partial<RenderJob>;
   if (!body.template || !body.data)
     return response.status(400).json({
       error: "Template and normalized presentation data are required.",
     });
+  const progressId = request.get("x-lee-export-id");
+  if (progressId && (!/^[0-9a-f-]{36}$/i.test(progressId) || pdfProgress.has(progressId)))
+    return response.status(400).json({ error: "Invalid or duplicate export identifier." });
+  if (progressId) {
+    pdfProgress.set(progressId, "Checking required images");
+    response.once("close", () => pdfProgress.delete(progressId));
+  }
+  const progress = (label: string) => {
+    if (progressId && pdfProgress.has(progressId)) pdfProgress.set(progressId, label);
+  };
   const appUrl = process.env.LEE_RENDER_APP_URL ?? "http://127.0.0.1:3000";
   if (body.renderMode !== "draft") {
     const imageIssues = await runServerPublicationImagePreflight(
@@ -335,6 +361,10 @@ app.post("/api/render/pdf", async (request, response) => {
     const pdf = await pdfRenderer.render({
       url: `${appUrl}/?printJob=${encodeURIComponent(id)}`,
       title: body.title ?? "LEE Market Report",
+      onProgress: stage => {
+        const label = pdfStageLabels[stage];
+        if (label) progress(label);
+      },
       onLayout: (layout) => {
         narrativeOverflow = layout.narrativeOverflow;
       },
@@ -360,6 +390,7 @@ app.post("/api/render/pdf", async (request, response) => {
     let bytes = pdf;
     if ((body.template as ReportTemplate).id === "industrial-market-geographic") {
       try {
+        progress(pdf.byteLength >= 20_000_000 ? "Compressing Geographic maps and images" : "Checking Geographic file size");
         bytes = await geographicEmailPdf(pdf);
       } catch (error) {
         console.error("Geographic email PDF optimization failed", error);

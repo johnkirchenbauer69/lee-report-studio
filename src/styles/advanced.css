@@ -1449,3 +1449,12 @@
   .wizard-choice p { font-size: 12px; }
   .wizard-form { grid-template-columns: 1fr; }
 }
+
+.pdf-export-status {
+  position: fixed; bottom: 32px; right: 16px; z-index: 110; width: min(330px, calc(100vw - 32px));
+  padding: 16px; border: 1px solid #cad6dc; border-radius: 8px; background: white;
+  color: #163847; box-shadow: 0 4px 22px #00314624; font-size: 14px;
+}
+.pdf-export-status [role="status"] { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.pdf-export-status footer { display: flex; gap: 12px; align-items: center; margin-top: 12px; }
+.pdf-export-status a { background: #003146; color: white; padding: 7px 12px; border-radius: 4px; text-decoration: none; }
