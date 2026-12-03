@@ -12,6 +12,8 @@ const run=(exe,args)=>new Promise((resolve,reject)=>{
 try {
   await access(npm);
   if(!process.argv.includes('--skip-install'))await run(process.execPath,[npm,'ci']);
+  if(!process.argv.includes('--skip-install'))
+    await run(process.env.LEE_PDF_PYTHON || 'python',['-m','pip','install','-r','server/renderers/requirements-geographic-pdf.txt']);
   await run(process.execPath,[npm,'run','build']);
   await run('cscript.exe',['//nologo',path.join(scripts,'CreateShortcut.vbs'),root,process.execPath]);
   console.log('Double-click Lee Report Studio on your Desktop. Existing configuration and data were preserved.');

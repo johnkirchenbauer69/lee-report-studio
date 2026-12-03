@@ -1,4 +1,4 @@
-import { matchGeographicChartTitle } from "../../src/report-engine/geographic/chartTitles";
+import { geographicChartRow } from "../../src/report-engine/geographic/chartTitles";
 import type { ReportElement, ReportTemplate, TextElement } from "../../src/types/report";
 import { CANONICAL_TEMPLATES } from "../../src/report-engine/canonicalTemplates";
 import { ACTIVITY_SECTIONS } from "../../src/report-engine/geographic/activity";
@@ -38,9 +38,15 @@ export function geographicFamilyTemplate(classic: ReportTemplate): ReportTemplat
     if (element.id === "detail-chart-1-title") place(element, 24, 375, 276, 17.25);
     if (element.id === "detail-chart-2-title") place(element, 320, 375, 276, 17.25);
   }
+  const lowerTitle = (source: string, id: string, label: string) => {
+    const heading = overview.elements.find(item => item.id === source);
+    if (heading?.type !== "text") throw new Error("Geographic chart heading missing: " + source);
+    return { ...structuredClone(heading), id, name: label, text: label, binding: undefined, y: geographicChartRow.titleY };
+  };
+  availability.y = construction.y = geographicChartRow.chartY;
   overview.elements.push(availability, construction,
-    text("geo-availability-chart-title", "AVAILABILITY BY SIZE RANGE", 24, 564, 276, 14, 9, "#762c40"),
-    text("geo-construction-chart-title", "UNDER CONSTRUCTION & DELIVERIES", 320, 564, 276, 14, 9, "#762c40"),
+    lowerTitle("detail-chart-1-title", "geo-availability-chart-title", "AVAILABILITY BY SIZE RANGE"),
+    lowerTitle("detail-chart-2-title", "geo-construction-chart-title", "UNDER CONSTRUCTION & DELIVERIES"),
     text("featured-heading", "LEE FEATURED AVAILABILITY", 324, 91.5, 264, 19.5, 12.75, "#0099d8"),
     { ...place(find("detail-market-map"), 324, 110, 264, 96), type: "image", id: "featured-photo", name: "Featured property photograph", src: "", fit: "cover", binding: { path: "market.featuredCard.image" }, linkBinding: { path: "market.featuredCard.listingUrl" }, publicationRequired: false },
     { ...place(find("detail-header-3"), 324, 206, 264, 66), id: "featured-panel", name: "Featured navy panel", style: { background: "#003146", fill: { type: "solid", color: "#003146" } } },
@@ -49,7 +55,6 @@ export function geographicFamilyTemplate(classic: ReportTemplate): ReportTemplat
     text("featured-details", "", 336, 247, 240, 11, 8, "#d2dce1", "market.featuredCard.details"),
     text("featured-brokerage", "", 336, 258, 240, 11, 7.8, "#d2dce1", "market.featuredCard.brokerage"),
   );
-  overview.elements = overview.elements.map(element => matchGeographicChartTitle(element, overview.elements));
   const chrome = new Set(["detail-header-4", "detail-period-4", "detail-market-4", "detail-footer-4", "detail-page-4", "text-94b8d453", "text-8911ecd2", "image-f68bff67"]);
   activity.elements = activity.elements.filter(item => chrome.has(item.id));
   activity.name = "{item} Geographic Market Activity";

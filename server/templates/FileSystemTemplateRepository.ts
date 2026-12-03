@@ -146,6 +146,29 @@ export class FileSystemTemplateRepository implements TemplateRepository {
     });
   }
 
+  /** Install a bundled standard once, retaining later editions and edited drafts. */
+  async installGeographicStandard(template: ReportTemplate) {
+    await this.enqueue(async () => {
+      const records = await this.read();
+      const family = records.filter(item => item.id === template.id);
+      if (family.some(item => compareVersions(item.version, template.version) >= 0)) return;
+      const original = family.find(item => item.version === "1.0.0");
+      const draft = { ...template, version: "1.0.0" };
+      if (!original) records.push(this.record(draft, { status: "draft" }));
+      else if (original.status === "draft" && original.revision === 1)
+        records[records.indexOf(original)] = this.record(draft, {
+          status: "draft", createdAt: original.createdAt, label: original.label, revision: 2,
+        });
+      const publishedAt = this.now().toISOString();
+      for (const item of family) if (item.status === "published") {
+        item.status = "archived";
+        item.updatedAt = publishedAt;
+      }
+      records.push(this.record(template, { status: "published", publishedAt }));
+      await this.write(records);
+    });
+  }
+
   async list() {
     return (await this.read())
       .map(summary)

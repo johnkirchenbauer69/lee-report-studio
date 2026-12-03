@@ -8,6 +8,7 @@ import cors from "cors";
 import express from "express";
 import multer from "multer";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { createReportDataRouter } from "./api/reportDataRoutes.ts";
@@ -16,6 +17,7 @@ import {
   requireMcpAuthentication,
 } from "./mcp/server.ts";
 import { createReportDataService } from "./report-data-service/createReportDataService.ts";
+import { geographicEmailPdf } from "./renderers/geographicEmailPdf.ts";
 import { ChromiumPdfRenderer } from "./renderers/chromiumPdfRenderer.ts";
 import { runServerPublicationImagePreflight } from "./renderers/publicationPreflight.ts";
 import type { ReportTemplate } from "../src/types/report.ts";
@@ -121,6 +123,14 @@ await templateRepository.initialize(
     ),
   ),
 );
+const geographicRelease: ReportTemplate = JSON.parse(await readFile(
+  new URL("./templates/releases/geographic-1.3.0.json", import.meta.url), "utf8",
+));
+// Only attach managed assets used by the layout. Property photos and other
+// workstation uploads are resolved from the report data when generating.
+const layoutReferences = JSON.stringify(geographicRelease.pages);
+geographicRelease.assets = (await assetStore.list()).filter(asset => layoutReferences.includes(asset.id));
+await templateRepository.installGeographicStandard(geographicRelease);
 const fontGovernance = await assetStore.enforceFontGovernance(
   await templateRepository.listFontAssetReferences(),
 );
@@ -347,7 +357,19 @@ app.post("/api/render/pdf", async (request, response) => {
       "content-disposition",
       'attachment; filename="lee-market-report.pdf"',
     );
-    return response.send(Buffer.from(pdf));
+    let bytes = pdf;
+    if ((body.template as ReportTemplate).id === "industrial-market-geographic") {
+      try {
+        bytes = await geographicEmailPdf(pdf);
+      } catch (error) {
+        console.error("Geographic email PDF optimization failed", error);
+        return response.status(422).json({
+          code: "GEOGRAPHIC_EMAIL_EXPORT_FAILED",
+          error: "Report Studio could not create a Geographic PDF under 20 MB. Check the PDF optimizer log.",
+        });
+      }
+    }
+    return response.send(Buffer.from(bytes));
   } finally {
     renderJobs.delete(id);
   }

@@ -1,3 +1,4 @@
+import { compressVectorPages } from "./compressVectorPages.ts";
 import { chromium, type BrowserServer } from "playwright";
 import { PDFDocument } from "pdf-lib";
 import { normalizeShadowMasks } from "./normalizeShadowMasks";
@@ -163,7 +164,8 @@ export class ChromiumPdfRenderer implements ServerReportRenderer<{
       pdf.setProducer("LEE Report Studio Chromium renderer");
       pdf.setCreationDate(new Date(0));
       pdf.setModificationDate(new Date(0));
-      const result = await pdf.save({ useObjectStreams: false, addDefaultPage: false });
+      compressVectorPages(pdf);
+      const result = await pdf.save({ useObjectStreams: true, addDefaultPage: false });
       progress("pdf-complete", { bytes: result.length });
       return result;
       })()]);

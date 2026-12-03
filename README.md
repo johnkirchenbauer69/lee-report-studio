@@ -121,3 +121,9 @@ organization fonts through the Fonts panel; never commit private uploads.
 | Nudge / large nudge   | Arrow / `Shift+Arrow`                      |
 | Group / Ungroup       | `Ctrl/Cmd+G` / `Ctrl/Cmd+Shift+G`          |
 | Zoom in / out / reset | `Ctrl/Cmd++` / `Ctrl/Cmd+-` / `Ctrl/Cmd+0` |
+
+### Geographic PDF export
+
+Geographic reports over 20 MB use the email optimizer on the API host. Install its image and PDF libraries with `python -m pip install -r server/renderers/requirements-geographic-pdf.txt`. Set `LEE_PDF_PYTHON` if the API should use a specific Python interpreter. Smaller exports keep their original drawing streams.
+
+The API installs the version-controlled Geographic v1.3.0 layout on first launch and makes it available as an editable v1.0.0 draft. Existing later editions and customized drafts are preserved. On Windows, install Python with pip and run `scripts/windows/Install.cmd` after cloning or updating. For identical production output on a second workstation, restore the existing Studio data directory to the new installation while both apps are stopped. It contains the managed fonts and artwork referenced by ID, prepared Census basemaps, and saved reports. Configure Salesforce credentials locally.
