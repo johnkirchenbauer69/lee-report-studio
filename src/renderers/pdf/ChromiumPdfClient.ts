@@ -1,6 +1,8 @@
 import type { ReportTemplate } from "../../types/report";
 import type { ReportRenderer } from "../ReportRenderer";
 
+export class GeographicEmailExportError extends Error {}
+
 export class ChromiumPdfClient implements ReportRenderer<
   { template: ReportTemplate; data: unknown; title: string },
   Blob
@@ -15,16 +17,12 @@ export class ChromiumPdfClient implements ReportRenderer<
       body: JSON.stringify(input),
       signal: options?.signal,
     });
-    if (!response.ok)
-      throw new Error(
-        (
-          (await response
-            .json()
-            .catch(() => ({ error: "PDF render failed" }))) as {
-            error?: string;
-          }
-        ).error ?? "PDF render failed",
-      );
+    if (!response.ok) {
+      const failure = await response.json().catch(() => ({}));
+      if (failure.code === "GEOGRAPHIC_EMAIL_EXPORT_FAILED")
+        throw new GeographicEmailExportError(failure.error);
+      throw new Error(failure.error ?? "PDF render failed");
+    }
     return response.blob();
   }
 }

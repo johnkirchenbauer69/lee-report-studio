@@ -63,7 +63,7 @@ export async function prepareGeographicReport(report: IndustrialMarketReport, ro
     detail.activityMapAssetUrl = asset.source;
     detail.activityMapChecksum = asset.checksum;
   }
-  if (version === "1.2.1") return prepareRegionalV121(result, path.join(root, "..", "regional-v121"), store, fonts);
+  if (version && version.localeCompare("1.2.1", "en", { numeric: true }) >= 0) return prepareRegionalV121(result, path.join(root, "..", "regional-v121"), store, fonts);
   // A regional extent and pooled market-wide Top 3 belong to the same frozen
   // report. We compose verified local basemap layers rather than moving pins or
   // selecting three records per submarket.

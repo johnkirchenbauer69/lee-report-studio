@@ -1,3 +1,4 @@
+import { normalizeGeographicChartRow } from "../report-engine/geographic/chartTitles";
 import { resolveTypography } from "../engine/typography";
 import type {
   Asset,
@@ -169,7 +170,12 @@ export function normalizeReportTemplateFonts(
     pages: template.pages.map((page) => ({
       ...structuredClone(page),
       elements: page.elements.map((element) =>
-        normalizeElement(element, assets),
+        normalizeElement(
+          template.id === "industrial-market-geographic"
+            ? normalizeGeographicChartRow(element, page.elements)
+            : element,
+          assets,
+        ),
       ),
     })),
   };

@@ -57,7 +57,7 @@ import { localPersistence } from "./services/persistence";
 import { assetStorage } from "./services/assetStorage";
 import { exportReportPdf } from "./services/pdfExport";
 import { InDesignExport } from './components/InDesignExport';
-import { exportChromiumPdf } from "./renderers/pdf/ChromiumPdfClient";
+import { exportChromiumPdf, GeographicEmailExportError } from "./renderers/pdf/ChromiumPdfClient";
 import {
   classifyExportError,
   describeExportFailure,
@@ -146,7 +146,7 @@ function hydrate(input: ReportTemplate): ReportTemplate {
     ...clone(normalized),
     assets: input.assets ?? [],
     settings: { ...defaultSettings, ...input.settings },
-    pages: input.pages.map((page) => ({
+    pages: normalized.pages.map((page) => ({
       ...page,
       elements: page.elements.map((rawElement) => {
         const element = normalizeElementCorners(rawElement);
@@ -561,7 +561,7 @@ export default function App() {
       latestReportInstance.current = undefined;
       setReportInstance(undefined);
       setReportSaveState("clean");
-      setReportData(sampleData);
+      setReportData(next.id === "industrial-market-geographic" ? buildPresentationModel(q2SampleReport) : sampleData);
       setNormalizedReport(q2SampleReport);
       const editorState = openedTemplateEditorState(next);
       setPageId(editorState.pageId);
@@ -1648,6 +1648,10 @@ export default function App() {
       try {
         await exportChromiumPdf(publicationTemplate, exportData, fileName);
       } catch (chromiumError) {
+        if (chromiumError instanceof GeographicEmailExportError) {
+          notify(chromiumError.message);
+          return;
+        }
         chromiumFailure = classifyExportError("chromium", chromiumError);
         console.warn(
           "Chromium renderer unavailable; using deterministic fallback.",
@@ -1857,7 +1861,7 @@ export default function App() {
       window.clearTimeout(reportSaveTimer.current);
     setTemplate(next);
     latestTemplate.current = next;
-    setReportData(sampleData);
+    setReportData(next.id === "industrial-market-geographic" ? buildPresentationModel(q2SampleReport) : sampleData);
     setNormalizedReport(q2SampleReport);
     setReportInstance(undefined);
     latestReportInstance.current = undefined;

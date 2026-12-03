@@ -17,6 +17,20 @@ afterEach(async () => {
 });
 
 describe("FileSystemTemplateRepository", () => {
+  it("installs the Geographic standard and editable draft once on a fresh computer", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "lee-geographic-install-"));
+    roots.push(root);
+    const repo = new FileSystemTemplateRepository(root);
+    await repo.initialize(sampleTemplate);
+    const layout = { ...sampleTemplate, id: "industrial-market-geographic", version: "1.3.0" };
+    await repo.installGeographicStandard(layout);
+    expect((await repo.getPublished(layout.id))?.template).toEqual(layout);
+    expect((await repo.get(layout.id, "1.0.0"))?.status).toBe("draft");
+    const before = await repo.listAll();
+    await repo.installGeographicStandard(layout);
+    expect(await repo.listAll()).toEqual(before);
+  });
+
   it("creates an explicit patch edition without replacing an existing version", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "lee-patch-edition-")); roots.push(root);
     const repository = new FileSystemTemplateRepository(root);
