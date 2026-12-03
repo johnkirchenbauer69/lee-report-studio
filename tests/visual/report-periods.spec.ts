@@ -19,6 +19,7 @@ test("Report Period uses the explicit mock discovery fixture and keeps Chicago r
   const period = dialog.getByLabel("Report period");
   await expect(period).toBeEnabled();
   await expect(period.locator("option")).toHaveText([
+    "2026 Q4", // Available for imports even without a Salesforce quarter.
     "2026 Q3",
     "2026 Q2",
     "2026 Q1",

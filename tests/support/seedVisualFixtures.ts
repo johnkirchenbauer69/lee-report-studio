@@ -70,6 +70,26 @@ export async function seedVisualFixtures(apiUrl: string, dataRoot: string) {
     });
     if (!uploaded.ok) throw new Error("Visual image fixture import failed.");
   }
+  // The portable layout pins three workstation image IDs. Populate only the disposable
+  // store with public stand-ins so report creation exercises real asset capture.
+  const manifest = path.join(dataRoot, "assets.json");
+  const assets: Asset[] = JSON.parse(await readFile(manifest, "utf8"));
+  const fixtureImages = [
+    ["9c2f42bb-da7b-4af0-be3b-1eb4c86dfac8", "brand/lee-full-color.png", "image/png"],
+    ["52aec23f-af18-48db-a6d3-21d86825642e", "brand/lee-icon.png", "image/png"],
+    ["2881d211-06ac-4e13-83aa-fb2fb2801206", "report-assets/cover-chicago.jpg", "image/jpeg"],
+  ] as const;
+  for (const [id, file, mimeType] of fixtureImages) {
+    if (assets.some(asset => asset.id === id)) continue;
+    const bytes = await readFile(path.resolve("public", file));
+    const checksum = createHash("sha256").update(bytes).digest("hex");
+    const storageKey = `images/${checksum}${path.extname(file)}`;
+    await writeFile(path.join(dataRoot, "assets", storageKey), bytes);
+    assets.push({ id, type: "image", name: path.basename(file), source: `/api/assets/${id}/content`,
+      storage: "backend", storageKey, checksum, mimeType, size: bytes.length,
+      createdAt: new Date().toISOString() });
+  }
+  await writeFile(manifest, JSON.stringify(assets));
   const response = await fetch(base + "/templates");
   if (!response.ok)
     throw new Error("Visual template fixtures could not be read.");

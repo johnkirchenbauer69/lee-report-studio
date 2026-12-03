@@ -117,24 +117,17 @@ test("all 19 indicator tables share typography and a dynamically selected curren
     header: "Q4 2026",
     border: "1px",
   });
-  expect(
-    await page
-      .locator('.metric-direction-indicator[data-direction="up"]')
-      .evaluateAll((nodes) =>
-        nodes.every(
-          (node) => getComputedStyle(node).color === "rgb(138, 148, 30)",
-        ),
-      ),
-  ).toBe(true);
-  expect(
-    await page
-      .locator('.metric-direction-indicator[data-direction="down"]')
-      .evaluateAll((nodes) =>
-        nodes.every(
-          (node) => getComputedStyle(node).color === "rgb(205, 20, 66)",
-        ),
-      ),
-  ).toBe(true);
+  const arrows = await page.locator('.metric-direction-indicator[data-indicator-kind="arrow"]').evaluateAll(nodes =>
+    nodes.map(node => ({
+      row: node.closest("tr")?.textContent ?? "",
+      up: node.getAttribute("data-direction") === "up",
+      color: getComputedStyle(node).color,
+    })));
+  expect(arrows.length).toBeGreaterThan(0);
+  for (const { row, up, color } of arrows) {
+    const green = /Vacancy Rate|Availability Rate/.test(row) ? !up : up;
+    expect(color, row).toBe(green ? "rgb(138, 148, 30)" : "rgb(205, 20, 66)");
+  }
 });
 
 test("long contact records wrap predictably, and excessive additions report overflow", async ({

@@ -46,11 +46,14 @@ export function CreateReportWizard({
   useEffect(() => {
     let active = true;
     templateStore.list().then(async (summaries) => {
-      const canonical = summaries.filter(item => item.status === "published" && canonicalTemplate(item.id));
-      const choices = await Promise.all(canonical.map(item => templateStore.get(item.id, item.version)));
+      const canonical = summaries.filter(item => item.status === "published" && canonicalTemplate(item.id))
+        .sort((a, b) => b.version.localeCompare(a.version, "en", { numeric: true }));
+      // Renaming an older version also changes its modification date. Pin the highest publication.
+      const current = canonical.filter((item, index) => canonical.findIndex(other => other.id === item.id) === index);
+      const choices = await Promise.all(current.map(item => templateStore.get(item.id, item.version)));
       if (active) setTemplateChoices(choices.length ? choices : [initialTemplate]);
       if (active && choices.length && !choices.some(item => item.id === initialTemplate.id && item.version === initialTemplate.version))
-        setGenerationTemplate(choices[0]!);
+        setGenerationTemplate(choices.find(item => item.id === initialTemplate.id) ?? choices[0]!);
     }).catch(() => { if (active) setTemplateChoiceError("Template choices could not be loaded. Close and reopen to retry."); });
     return () => { active = false; };
   }, [initialTemplate]);
@@ -90,12 +93,15 @@ export function CreateReportWizard({
     loadReportPeriods()
       .then((result) => {
         if (!active) return;
-        const available = result.periods.filter((item) => item.periodEnd >= "2026-09-30");
+        const available = result.mode === "mock" ? result.periods : result.periods.filter((item) => item.periodEnd >= "2026-09-30");
+        const benchmark = result.mode === "mock"
+          ? available.find(item => item.label === q2SampleReport.report.period)
+          : undefined;
         setReportablePeriods(available);
         setPeriod((current) =>
           available.some((item) => item.label === current) || current === "2026 Q4"
             ? current
-            : available[0]?.label ?? "2026 Q4",
+            : benchmark?.label ?? available[0]?.label ?? "2026 Q4",
         );
         setPeriodsError(undefined);
       })

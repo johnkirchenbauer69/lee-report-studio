@@ -288,6 +288,7 @@ test("Market Indicator tokens are identical in browser and PDF print DOM", async
         const svg = item.querySelector("svg");
         const rect = svg?.querySelector("rect");
         return {
+          rate: /Vacancy Rate|Availability Rate/.test(item.closest("tr")?.textContent ?? ""),
           status: item.getAttribute("data-semantic-status"),
           direction: item.getAttribute("data-direction"),
           kind: item.getAttribute("data-indicator-kind"),
@@ -311,7 +312,9 @@ test("Market Indicator tokens are identical in browser and PDF print DOM", async
     );
     for (const style of styles) {
       expect(style.color).toBe(
-        expectedColors[style.direction as keyof typeof expectedColors],
+        style.rate && style.direction === "down" ? expectedColors.up :
+          style.rate && style.direction === "up" ? expectedColors.down :
+          expectedColors[style.direction as keyof typeof expectedColors],
       );
       expect(style.viewBox).toBe("0 0 10 10");
       if (style.direction === "equal") {

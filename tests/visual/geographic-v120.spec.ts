@@ -75,7 +75,7 @@ test("Geographic v1.2 handles missing URLs, Lee lease and sale fallbacks, and an
     await page.goto(`/?printJob=geographic-v120-${variant}`);
     await expect(page.locator('[data-render-ready="true"]')).toBeVisible();
     const cardPage = page.locator("section.print-page").filter({ has: page.getByTestId("featured-photo") }).first();
-    const expected = { "no-url": "AVAILABLE", lease: "LEASED", sale: "SOLD", empty: "Market research" }[variant];
+    const expected = { "no-url": "AVAILABLE", lease: "LEASED", sale: "SOLD", empty: "No verified Lee property this quarter" }[variant];
     await expect(cardPage).toContainText(expected);
     await expect(cardPage.locator('a[href^="https://example.com/listing"]')).toHaveCount(0);
     if (variant === "lease" || variant === "sale") await expect(cardPage).toContainText("Property image unavailable");

@@ -1,3 +1,4 @@
+import { selectGeographicFixture } from "../support/geographicWizardFixture";
 import { expect, test } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -34,6 +35,7 @@ test('audit every editor panel, creation steps and desktop sizes', async ({ page
   const wizard = page.getByRole('dialog', { name:'Create report', exact:true });
   await expect(wizard).toBeVisible();
   for (let step=0; step<5; step++) {
+    if (step === 2) await selectGeographicFixture(wizard);
     await capture(`create-step-${step+1}`);
     if (step<4) await wizard.getByRole('button', {name:'Continue', exact:true}).click();
   }

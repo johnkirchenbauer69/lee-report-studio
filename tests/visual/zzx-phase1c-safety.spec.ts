@@ -1,3 +1,4 @@
+import { selectGeographicFixture } from "../support/geographicWizardFixture";
 import { expect, test, type Page } from "@playwright/test";
 
 // Runs before the destructive Phase 1B source-draft deletion acceptance.
@@ -99,7 +100,7 @@ test("crop and table edit modes reset across page navigation and Escape", async 
   const dialog = page.getByRole("dialog", { name: "Create report" });
   await dialog.getByRole("button", { name: "Continue" }).click();
   await dialog.getByRole("button", { name: "Continue" }).click();
-  await dialog.getByRole("button", { name: "Sample data" }).click();
+  await selectGeographicFixture(dialog);
   await dialog.getByRole("button", { name: "Continue" }).click();
   await dialog.getByRole("button", { name: "Continue" }).click();
   await dialog.getByRole("button", { name: "Load & Validate Data" }).click();
