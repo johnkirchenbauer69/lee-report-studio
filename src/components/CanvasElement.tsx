@@ -1,3 +1,5 @@
+import { ActivityLink, ActivityMapLinks } from "./ActivityMapLinks";
+import { activityTargets } from "../report-engine/geographic/activityLinks";
 import { normalizeGeographicChartRow } from "../report-engine/geographic/chartTitles";
 import { ClosingContent } from "./ClosingContent";
 import { INDICATOR_STYLE, indicatorColor } from "../report-engine/indicators/indicatorStyle";
@@ -847,9 +849,17 @@ export function CanvasElement(props: Props) {
         </span>
       </div>
     );
+    const address = mode === "data" && element.id.match(/^(overall-)?activity-([LSAUD][123])-address$/);
+    const target = address && activityTargets(address[1] ? data :
+      getByContextPath(data, "market", element.bindingContext)).find(item => item.code === address[2]);
     const linkedValue = element.linkBinding
       ? getByContextPath(data, element.linkBinding.path, element.bindingContext) : element.linkUrl;
-    if (props.readOnly && typeof linkedValue === "string" && /^https?:\/\//i.test(linkedValue)) {
+    if (target) {
+      content = <ActivityLink target={target}
+        style={{ display: "block", width: "100%", height: "100%", color: "inherit", textDecoration: "none" }}>
+        {content}
+      </ActivityLink>;
+    } else if (props.readOnly && typeof linkedValue === "string" && /^https?:\/\//i.test(linkedValue)) {
       content = <a href={linkedValue} target="_blank" rel="noopener noreferrer"
         aria-label={`View listing: ${element.name}`}
         style={{ display: "block", width: "100%", height: "100%", color: "inherit", textDecoration: "none" }}>
@@ -934,7 +944,12 @@ export function CanvasElement(props: Props) {
       );
     const linkedValue = element.linkBinding
       ? getByContextPath(data, element.linkBinding.path, element.bindingContext) : element.linkUrl;
-    if (props.readOnly && src && typeof linkedValue === "string" && /^https?:\/\//i.test(linkedValue)) {
+    if (mode === "data" && src && !props.cropping && !region &&
+        /^(overall-)?geographic-activity-map$/.test(element.id)) {
+      const scope = element.id.startsWith("overall-") ? data : getByContextPath(data, "market", element.bindingContext);
+      content = <>{content}<ActivityMapLinks src={src} scope={scope} width={element.width}
+        height={element.height} crop={crop} fit={objectFit} /></>;
+    } else if (props.readOnly && src && typeof linkedValue === "string" && /^https?:\/\//i.test(linkedValue)) {
       content = <a href={linkedValue} target="_blank" rel="noopener noreferrer"
         aria-label={`View listing: ${element.name}`} style={{ display: "block", width: "100%", height: "100%" }}>{content}</a>;
     }

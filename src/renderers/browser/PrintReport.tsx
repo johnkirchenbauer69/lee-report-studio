@@ -88,6 +88,21 @@ export function PrintPages({
     }
   }, [fontsReady, template, data, manualOverrides, nativePage, pageIndex]);
   const selectedPage = pageIndex ?? nativePage;
+  const [mapsReady, setMapsReady] = useState(false);
+  useLayoutEffect(() => {
+    const root = documentRef.current;
+    if (!root) return;
+    const check = () => {
+      if (root.querySelector('[data-map-links="incomplete"]')) {
+        setFontError("Could not match the Geographic map pins to the activity records. Check the map asset and retry.");
+      }
+      setMapsReady(!root.querySelector('[data-map-links="pending"]'));
+    };
+    const observer = new MutationObserver(check);
+    observer.observe(root, { subtree: true, attributes: true, attributeFilter: ["data-map-links"], childList: true });
+    check();
+    return () => observer.disconnect();
+  }, [template, data, selectedPage]);
   const visiblePages = template.pages.filter((page) => !page.hidden);
   useEffect(() => {
     if (nativePage === undefined) return;
@@ -123,7 +138,7 @@ export function PrintPages({
     <main
       ref={documentRef}
       className="print-document"
-      data-render-ready={fontsReady ? "true" : "false"}
+      data-render-ready={fontsReady && mapsReady ? "true" : "false"}
       data-native-page={nativePage}
     >
       {(selectedPage === undefined ? visiblePages : visiblePages.slice(selectedPage, selectedPage + 1))
