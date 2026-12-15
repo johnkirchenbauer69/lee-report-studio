@@ -1,3 +1,4 @@
+import { cliAuth } from "./cliAuth.ts";
 import {
   ClientCredentialsAuthStrategy,
   SoapLoginAuthStrategy,
@@ -26,9 +27,9 @@ export function getReportDataMode(): ReportDataMode {
 }
 export function getSalesforceAuthMode(): SalesforceAuthMode {
   const mode = required("SALESFORCE_AUTH_MODE");
-  if (mode !== "client-credentials" && mode !== "soap-login")
+  if (mode !== "client-credentials" && mode !== "soap-login" && mode !== "cli")
     throw new Error(
-      "SALESFORCE_AUTH_MODE must be client-credentials or soap-login.",
+      "SALESFORCE_AUTH_MODE must be client-credentials, soap-login or cli.",
     );
   return mode;
 }
@@ -48,6 +49,7 @@ export function loadSalesforceConfig(): SalesforceRestConfig {
         ),
       }),
     };
+  if (mode === "cli") return { apiVersion, authStrategy: cliAuth(required("SF_USERNAME")) };
   const domain = required("SF_DOMAIN");
   if (domain !== "login" && domain !== "test")
     throw new Error("SF_DOMAIN must be login or test.");

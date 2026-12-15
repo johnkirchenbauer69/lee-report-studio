@@ -27,7 +27,7 @@ export interface AscendixReportAdapter {
     mode: "mock" | "salesforce";
     instanceUrl?: string;
     instanceHostname?: string;
-    authMode?: "client-credentials" | "soap-login";
+    authMode?: "client-credentials" | "soap-login" | "cli";
     apiVersion?: string;
     status?: "configured" | "authenticated" | "degraded" | "failed";
     lastSuccessfulRequestAt?: string;

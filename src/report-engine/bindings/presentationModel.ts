@@ -71,6 +71,17 @@ const saleSizePricePerSf = (
   if (hasPricePerSf) return pricePerSfDisplay(pricePerSf);
   return "-";
 };
+/** Keep long intersection descriptions within the Geographic sidebar.
+ * Preserve the full source address and coordinates in the activity record. */
+export function activityStreetLabel(address: string) {
+  const street = address.split(",")[0] ?? "";
+  if (street.length <= 32 || !/^(NW|NE|SW|SE) CORNER OF /i.test(street)) return street;
+  return street.replace(/^(NW|NE|SW|SE) CORNER OF /i, "$1 ")
+    .replace(/\bROUTE\s+/gi, "Rt ")
+    .replace(/\bAND\b/gi, "&")
+    .replace(/\b[A-Z]{3,}\b/g, word => word[0] + word.slice(1).toLowerCase());
+}
+
 /**
  * Top Leases/Top Sales-only address formatting: drops a trailing ZIP (or
  * ZIP+4) so the row reads "<street>, <city>, <state>" -- city and state are
@@ -398,7 +409,7 @@ export function buildPresentationModel(report: IndustrialMarketReport, options?:
         emptyMessage: section.entries.length ? "" : "No qualifying activity this quarter",
         entries: section.entries.map(({ code, record }) => ({
           code,
-          address: record.address.split(",")[0],
+          address: activityStreetLabel(record.address),
           metadata: [record.address.split(",")[1]?.trim(), section.key === "sales" && "price" in record
             ? `$${(record.price / 1_000_000).toFixed(2)}M` : "sizeSf" in record && record.sizeSf !== undefined
               ? `${record.sizeSf.toLocaleString("en-US")} SF` : ""].filter(Boolean).join(" | "),
@@ -439,7 +450,7 @@ export function buildPresentationModel(report: IndustrialMarketReport, options?:
     activityIndex: overallActivitySections(report).map(section => ({
       emptyMessage: section.entries.length ? "" : "No qualifying activity this quarter",
       entries: section.entries.map(({ code, record }) => ({
-        code, address: record.address.split(",")[0],
+        code, address: activityStreetLabel(record.address),
         metadata: [record.address.split(",")[1]?.trim(), section.key === "sales" && "price" in record
           ? `$${(record.price / 1_000_000).toFixed(2)}M` : "sizeSf" in record && record.sizeSf !== undefined
             ? `${record.sizeSf.toLocaleString("en-US")} SF` : ""].filter(Boolean).join(" | "),

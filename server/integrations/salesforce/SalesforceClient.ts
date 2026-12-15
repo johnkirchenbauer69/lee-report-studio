@@ -46,7 +46,7 @@ interface SalesforceQueryResponse<T> {
   done: boolean;
   nextRecordsUrl?: string;
 }
-export type SalesforceAuthMode = "client-credentials" | "soap-login";
+export type SalesforceAuthMode = "client-credentials" | "soap-login" | "cli";
 export interface SalesforceAuthSession {
   accessToken: string;
   instanceUrl: string;
