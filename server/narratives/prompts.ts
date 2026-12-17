@@ -1,5 +1,5 @@
 import { BROKER_INTERVIEW_POLICY } from "../../src/report-engine/narratives/brokerInterviews.ts";
-import { NARRATIVE_PUBLICATION_STYLE } from "../../src/report-engine/narratives/publicationStyle.ts";
+import { GEOGRAPHIC_ABSORPTION_RULE, NARRATIVE_PUBLICATION_STYLE } from "../../src/report-engine/narratives/publicationStyle.ts";
 import {
   NARRATIVE_PROMPT_PROFILES,
   type NarrativeContext,
@@ -85,6 +85,7 @@ export function narrativePrompt(context: NarrativeContext, instruction?: string)
   return {
     instructions: [
       commonInstructions(),
+      context.editorialBrief?.rules.includes(GEOGRAPHIC_ABSORPTION_RULE) ? GEOGRAPHIC_ABSORPTION_RULE : "",
       NARRATIVE_PUBLICATION_STYLE,
       focus,
       pageSummary(context.editorialBrief?.pageContext),

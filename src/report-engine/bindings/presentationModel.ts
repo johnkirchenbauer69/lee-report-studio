@@ -22,6 +22,29 @@ import {
   type IndicatorMetricKey,
 } from "../indicators/metricSemantics";
 
+type ActivityRecord = ReturnType<typeof activitySections>[number]["entries"][number]["record"];
+
+export function activityEntry(code: string, record: ActivityRecord) {
+  const city = record.address.split(",")[1]?.trim();
+  const size = record.sizeSf;
+  let value = size == null ? "" : `${size.toLocaleString("en-US")} SF`;
+  if ("price" in record) {
+    const psf = record.pricePerSf;
+    value = `$${(record.price / 1_000_000).toFixed(2)}M`;
+    if (psf != null && psf > 0 && Number.isFinite(psf))
+      value += ` | $${psf.toFixed(2)}/SF`;
+  }
+  const lee = "isLeeDeal" in record ? record.isLeeDeal === true :
+    code.startsWith("A") && "isLeeAvailability" in record && record.isLeeAvailability === true;
+  return {
+    code, address: activityStreetLabel(record.address),
+    metadata: [city, value].filter(Boolean).join(" | "),
+    party: "tenant" in record ? record.tenant : "buyer" in record ? record.buyer :
+      code.startsWith("A") ? "" : "developer" in record ? record.developer ?? "" : "",
+    ...(lee ? { lee: true } : {}),
+  };
+}
+
 export function assertNoClientFacingSalesforceIds(
   value: unknown,
   path = "presentation",
@@ -255,9 +278,12 @@ export function buildPresentationModel(report: IndustrialMarketReport, options?:
       : integer(value);
   const buildIndicatorRows = (
     periods: IndustrialMarketReport["historicalPeriods"],
+    quarterly = false,
   ) =>
     periods.length
-      ? METRIC_SEMANTICS.map((definition) => ({
+      ? METRIC_SEMANTICS.map(definition => quarterly && definition.metricKey === "trailing12MonthNetAbsorptionSf"
+          ? { ...definition, metricKey: "quarterlyNetAbsorptionSf" as const, label: "Net Absorption (SF)" }
+          : definition).map((definition) => ({
           ...buildMetricSemanticFields(periods, definition),
           q2: period(periods, 0, definition.metricKey, (value) =>
             indicatorFormatter(definition.metricKey, value),
@@ -408,18 +434,13 @@ export function buildPresentationModel(report: IndustrialMarketReport, options?:
       activityIndex: activitySections(detail).map(section => ({
         emptyMessage: section.entries.length ? "" : "No qualifying activity this quarter",
         entries: section.entries.map(({ code, record }) => ({
-          code,
-          address: activityStreetLabel(record.address),
-          metadata: [record.address.split(",")[1]?.trim(), section.key === "sales" && "price" in record
-            ? `$${(record.price / 1_000_000).toFixed(2)}M` : "sizeSf" in record && record.sizeSf !== undefined
-              ? `${record.sizeSf.toLocaleString("en-US")} SF` : ""].filter(Boolean).join(" | "),
-          party: "tenant" in record ? record.tenant : "buyer" in record ? record.buyer :
-            "developer" in record && record.developer ? record.developer : "type" in record ? record.type : "",
+          ...activityEntry(code, record),
           label: `${code}  ${record.address}\n${"sizeSf" in record && record.sizeSf !== undefined ? `${record.sizeSf.toLocaleString("en-US")} SF` : "price" in record ? `$${record.price.toLocaleString("en-US")}` : ""}`,
         })),
       })),
       mapAssetUrl: resolveMarketMapAsset(identity?.id ?? ""),
       indicatorRows: buildIndicatorRows(detail.historicalPeriods),
+      geographicIndicatorRows: buildIndicatorRows(detail.historicalPeriods, true),
       topLeaseRows: transactionRows(detail.leasing, "lease"),
       topSaleRows: transactionRows(detail.sales, "sale"),
       topAvailabilities: presentProperties(
@@ -450,12 +471,7 @@ export function buildPresentationModel(report: IndustrialMarketReport, options?:
     activityIndex: overallActivitySections(report).map(section => ({
       emptyMessage: section.entries.length ? "" : "No qualifying activity this quarter",
       entries: section.entries.map(({ code, record }) => ({
-        code, address: activityStreetLabel(record.address),
-        metadata: [record.address.split(",")[1]?.trim(), section.key === "sales" && "price" in record
-          ? `$${(record.price / 1_000_000).toFixed(2)}M` : "sizeSf" in record && record.sizeSf !== undefined
-            ? `${record.sizeSf.toLocaleString("en-US")} SF` : ""].filter(Boolean).join(" | "),
-        party: "tenant" in record ? record.tenant : "buyer" in record ? record.buyer :
-          "developer" in record && record.developer ? record.developer : "type" in record ? record.type : "",
+        ...activityEntry(code, record),
       })),
     })),
   };
@@ -481,6 +497,7 @@ export function buildPresentationModel(report: IndustrialMarketReport, options?:
     sourceNotes: report.provenance,
     submarketTableRows,
     indicatorRows,
+    geographicIndicatorRows: buildIndicatorRows(report.historicalPeriods, true),
     topLeases: report.leasing,
     topSales: report.sales,
     topLeaseRows: transactionRows(report.leasing, "lease"),

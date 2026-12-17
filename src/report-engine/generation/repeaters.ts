@@ -234,10 +234,12 @@ export function expandTemplatePages(
         `Selected canonical submarkets were not generated: ${missing.join(", ")}.`,
       );
   }
+  const geographic = template.id === "industrial-market-geographic";
   const finalized = result.map((page, index) =>
     applyPageNavigationIdentity({
       ...page,
       pageNumber: index + 1,
+      ...(geographic && page.id === "overall-table" ? { anchor: "geographic-home" } : {}),
       elements: page.elements.map((element) =>
         element.type === "text" && element.name === "Page Number"
           ? { ...element, text: String(index + 1) }
@@ -249,6 +251,10 @@ export function expandTemplatePages(
   return finalized.map(page => {
     const laidOut = layoutActivitySidebar(page, data);
     return { ...laidOut, elements: laidOut.elements.map(element => {
+      if (geographic && element.type === "table" && element.id.includes("indicator-table"))
+        return { ...element, sourcePath: element.sourcePath.replace(/indicatorRows$/, "geographicIndicatorRows") };
+      if (geographic && element.type === "chart" && element.marketingChartId === "construction_uc_deliveries")
+        return { ...element, showBuildingCounts: true };
       if (element.type === "text" && /^(overall-)?featured-(area|address|details)$/.test(element.id)) {
         const value = element.binding ? getByContextPath(data, element.binding.path,
           element.bindingContext ?? laidOut.bindingContext) : undefined;

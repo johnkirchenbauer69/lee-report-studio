@@ -579,6 +579,11 @@ function AvailabilityChart({
   );
 }
 
+function combinationBarWidth(count: number) {
+  const margin = marketingChartTheme.margins.combination;
+  return Math.min(30, (MARKETING_CHART_BASE.width - margin.left - margin.right) / Math.max(count, 1) * 0.48);
+}
+
 function ConstructionChart({
   element,
   rows,
@@ -602,7 +607,19 @@ function ConstructionChart({
     margin.left + ((index + 0.5) * plotWidth) / Math.max(rows.length, 1);
   const y = (value: number) => margin.top + (1 - value / maximum) * plotHeight;
   const groupWidth = (plotWidth / Math.max(rows.length, 1)) * 0.68;
-  const barWidth = groupWidth * 0.43;
+  // Match the paired columns to the sales and net absorption columns.
+  const barWidth = element.showBuildingCounts
+    ? combinationBarWidth(rows.length)
+    : groupWidth * 0.43;
+  const chips = element.showBuildingCounts ? [under, deliveries].flatMap((series, side) =>
+    series.flatMap((value, index) => {
+      const key = side === 0 ? "underConstructionBuildings" : "deliveredBuildings";
+      const count = displayableCount(value, numberAt(rows[index]!, key));
+      if (value === undefined || count === undefined) return [];
+      const labelTop = Math.max(margin.top + 5, y(value) - 3) - marketingChartTheme.typography.barLabel * 0.8;
+      return [{ key, index, count, centerX: x(index) + (side - 0.5) * barWidth,
+        ...placeCountChip({ barTop: y(value), barBottom: y(0), labelTop }) }];
+    })) : [];
   const bars = [
     { values: under, offset: -barWidth / 2, fill: `url(#${id}-red-gradient)` },
     {
@@ -661,6 +678,11 @@ function ConstructionChart({
           ),
         ),
       )}
+      {chips.map(({ key, ...chip }) => (
+        <g key={key + chip.index} data-count-series={key}>
+          <CountChip kind="buildings" {...chip} />
+        </g>
+      ))}
       {bars
         .filter((series) => series.values.every((value) => value === undefined))
         .map((series, index) => (
@@ -686,6 +708,7 @@ function ConstructionChart({
         items={[
           { label: "Under Construction", gradient: true },
           { label: "Deliveries", color: marketingChartTheme.palette.navy },
+          ...(chips.length ? [{ label: "Buildings", chip: true }] : []),
         ]}
       />
     </>
@@ -751,7 +774,7 @@ function CombinationChart({
   // construction -- see the comment on marketingChartTheme.margins.sales --
   // so this plain formula, using this chart's own plotWidth, already
   // produces identical bar width/position/spacing for both paired charts.
-  const barWidth = Math.min(30, (plotWidth / Math.max(rows.length, 1)) * 0.48);
+  const barWidth = combinationBarWidth(rows.length);
   const barLabelBaseline = (value: number) =>
     value >= 0
       ? Math.max(margin.top + 5, barY(value) - 3)

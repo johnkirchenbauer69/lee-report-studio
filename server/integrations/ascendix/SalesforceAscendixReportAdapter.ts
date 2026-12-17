@@ -520,6 +520,8 @@ export class SalesforceAscendixReportAdapter implements AscendixReportAdapter {
       md.dataSource,
       md.dataSourceMethod,
       ...metricFields,
+      md.deliveredBuildings,
+      md.underConstructionBuildings,
       md.leasingActivitySf,
     ].map(api);
     const currentQuery = selectQuery(
@@ -1203,6 +1205,8 @@ export class SalesforceAscendixReportAdapter implements AscendixReportAdapter {
           "sum",
         ],
         ["deliveredSf", period.deliveredSf, md.deliveredSf, "sum"],
+        ["deliveredBuildings", period.deliveredBuildings ?? null, md.deliveredBuildings, "sum"],
+        ["underConstructionBuildings", period.underConstructionBuildings ?? null, md.underConstructionBuildings, "sum"],
         ["salesVolume", period.salesVolume, md.salesVolume, "sum"],
         [
           "salesTransactions",

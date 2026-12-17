@@ -3,7 +3,7 @@ import {
   narrativeV2BrokerContextSchema,
 } from "../../src/report-engine/narratives/brokerInterviews.ts";
 import { createHash } from "node:crypto";
-import { NARRATIVE_PUBLICATION_STYLE } from "../../src/report-engine/narratives/publicationStyle.ts";
+import { GEOGRAPHIC_ABSORPTION_RULE, NARRATIVE_PUBLICATION_STYLE } from "../../src/report-engine/narratives/publicationStyle.ts";
 import {
   containsSalesforceIdToken,
 } from "../../src/shared/salesforceIds.ts";
@@ -314,7 +314,7 @@ const metricFacts = (
   metrics: MarketMetrics | OverallMarketMetrics,
   history: HistoricalMarketPeriod[],
   prefix: string,
-  options: { overall: boolean; pageContext: NarrativePageContext },
+  options: { overall: boolean; pageContext: NarrativePageContext; geographic: boolean },
 ) => {
   const current = history.find((item) => item.period === report.report.period) ?? history[0];
   const previous = history.find((item) => item.period !== current?.period);
@@ -368,7 +368,7 @@ const metricFacts = (
   optionalMetric("inventory", "Inventory", "inventorySf", unsignedSf, table, { editorialPriority: "background" });
   optionalMetric("vacancy", "Vacancy rate", "vacancyRate", percentage, [...indicators, ...charts, ...table]);
   optionalMetric("availability", "Availability rate", "availabilityRate", percentage, [...indicators, ...charts, ...table]);
-  optionalMetric("net_absorption", "Quarterly net absorption", "quarterlyNetAbsorptionSf", sf, [...charts, ...table]);
+  optionalMetric("net_absorption", "Quarterly net absorption", "quarterlyNetAbsorptionSf", sf, [...(options.geographic ? indicators : []), ...charts, ...table]);
   optionalMetric("asking_rent", "Asking net rent", "askingNetRentPsf", formatAskingRent, table);
   optionalMetric("under_construction", "Under construction", "underConstructionSf", unsignedSf, [...indicators, ...table]);
   optionalMetric("deliveries", "Quarterly deliveries", "deliveredSf", unsignedSf, table);
@@ -384,7 +384,7 @@ const metricFacts = (
     optionalMetric("sales_volume", "Sales volume", "salesVolume", dollars, table);
 
   if (current) {
-    metric("net_absorption_t12", "Trailing 12-month net absorption", current.trailing12MonthNetAbsorptionSf, current.trailing12MonthNetAbsorptionSf == null ? "Unavailable" : sf(current.trailing12MonthNetAbsorptionSf), `historicalPeriods.${current.period}.trailing12MonthNetAbsorptionSf`, { visibleOn: indicators });
+    metric("net_absorption_t12", "Trailing 12-month net absorption", current.trailing12MonthNetAbsorptionSf, current.trailing12MonthNetAbsorptionSf == null ? "Unavailable" : sf(current.trailing12MonthNetAbsorptionSf), `historicalPeriods.${current.period}.trailing12MonthNetAbsorptionSf`, { visibleOn: options.geographic ? [] : indicators });
     metric("leasing_activity", "Quarterly leasing activity", current.leasingActivitySf, current.leasingActivitySf == null ? "Unavailable" : unsignedSf(current.leasingActivitySf), `historicalPeriods.${current.period}.leasingActivitySf`, { visibleOn: indicators });
     metric("median_sales_price_psf", "Median sales price", current.medianSalesPricePsf ?? null, current.medianSalesPricePsf == null ? "Unavailable" : `$${current.medianSalesPricePsf.toFixed(2)}/SF`, `historicalPeriods.${current.period}.medianSalesPricePsf`, { visibleOn: charts, editorialPriority: "background" });
   } else {
@@ -1811,6 +1811,7 @@ export function buildNarrativeContext(input: {
     : (detail?.absorptionContributors ?? []);
   const currentPeriod = history.find((item) => item.period === report.report.period);
   const pageContext = narrativePageContext(reportInstance, marketId);
+  const geographic = reportInstance.templateId === "industrial-market-geographic";
 
   const governed = governedExplanatoryFacts(
     overall ? report.explanatoryFacts : detail?.explanatoryFacts,
@@ -1854,7 +1855,7 @@ export function buildNarrativeContext(input: {
     currentPeriod?.leasingActivitySf ?? undefined,
   );
   const facts = [
-    ...metricFacts(report, metricRow, history, prefix, { overall, pageContext }),
+    ...metricFacts(report, metricRow, history, prefix, { overall, pageContext, geographic }),
     ...(overall ? rankingFacts(report, pageContext) : []),
     ...(overall ? marketBreadthFacts(report, suppliedBreadth) : []),
     ...governed,
@@ -1889,7 +1890,7 @@ export function buildNarrativeContext(input: {
       currentPeriod,
       governed.filter((item) => NARRATIVE_EXPLANATORY_TYPES.has(item.analyticalType!)).length,
     ),
-    rules: [...NARRATIVE_EDITORIAL_RULES],
+    rules: [...NARRATIVE_EDITORIAL_RULES, ...(geographic ? [GEOGRAPHIC_ABSORPTION_RULE] : [])],
   };
   // Broker interviews only apply to the quarter they were captured for, and
   // only publishable observations can reach this point. A market without

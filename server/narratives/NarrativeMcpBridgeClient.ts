@@ -1,5 +1,5 @@
 import { BROKER_INTERVIEW_POLICY } from "../../src/report-engine/narratives/brokerInterviews.ts";
-import { NARRATIVE_PUBLICATION_STYLE } from "../../src/report-engine/narratives/publicationStyle.ts";
+import { GEOGRAPHIC_ABSORPTION_RULE, NARRATIVE_PUBLICATION_STYLE } from "../../src/report-engine/narratives/publicationStyle.ts";
 import type {
   NarrativeClaim,
   NarrativeQualityFlag,
@@ -446,9 +446,9 @@ export class NarrativeMcpBridgeClient {
  */
 export const narrativeHandoffPrompt = (
   jobId: string,
-  options: { brokerContext?: boolean } = {},
+  options: { brokerContext?: boolean; geographic?: boolean } = {},
 ) =>
-  `Use the LEE Intelligence app to complete Report Studio narrative job ${jobId}. Generate every requested narrative from the governed contexts and submit the finished batch back to the job.
+  `Use the LEE Intelligence app to complete Report Studio narrative job ${jobId}. Generate every requested narrative from the governed contexts and submit the finished batch back to the job.${options.geographic ? "\n\n" + GEOGRAPHIC_ABSORPTION_RULE : ""}
 
 Editorial objective: produce publication-ready Chicago industrial research commentary comparable in analytical depth to a professionally authored institutional brokerage market report. Each narrative should communicate a market thesis, not summarize a dataset — determine what changed, why it matters (only where a governed driver fact supports it), how it compares with relevant recent or historical periods, and what governed evidence explains it.
 

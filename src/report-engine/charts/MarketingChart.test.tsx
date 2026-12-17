@@ -670,3 +670,18 @@ describe("count chips", () => {
     });
   });
 });
+
+it("shows reported construction and delivery counts only for positive bars in Geographic", () => {
+  const source = [
+    { ...history[0], underConstructionBuildings: 51, deliveredBuildings: 12 },
+    { ...history[1], deliveredSf: 0, deliveredBuildings: 3 },
+  ];
+  const render = (showBuildingCounts: boolean) => renderToStaticMarkup(
+    <MarketingChart element={{ ...element("construction_uc_deliveries"), showBuildingCounts }} source={source} />,
+  );
+  expect(render(false)).not.toContain("data-count-series");
+  const html = render(true);
+  expect(html.match(/data-count-series="underConstructionBuildings"/g)).toHaveLength(1);
+  expect(html.match(/data-count-series="deliveredBuildings"/g)).toHaveLength(1);
+  expect(html).toContain('data-count-chip-key="Buildings"');
+});

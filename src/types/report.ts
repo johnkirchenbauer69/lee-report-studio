@@ -314,6 +314,7 @@ export interface TableElement extends BaseElement {
 export interface ChartElement extends BaseElement {
   type: "chart";
   /** Selects the deterministic LEE marketing renderer for governed report charts. */
+  showBuildingCounts?: boolean;
   marketingChartId?:
     | "availability_by_size"
     | "net_absorption_vacancy_availability"

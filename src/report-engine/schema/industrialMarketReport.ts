@@ -99,6 +99,8 @@ export const historicalMarketPeriodSchema = z.object({
   availabilityRate: rate.nullable(),
   underConstructionSf: nonNegativeNumber.nullable(),
   deliveredSf: nonNegativeNumber.nullable().optional(),
+  deliveredBuildings: z.number().int().nonnegative().nullable().optional(),
+  underConstructionBuildings: z.number().int().nonnegative().nullable().optional(),
   salesVolume: nonNegativeNumber.nullable().optional(),
   /**
    * Governed count of qualifying, de-duplicated Sale transactions behind
@@ -171,6 +173,7 @@ export const saleRecordSchema = z.object({
 export const displayPartySourceSchema = z.enum(["tenant", "owner", "developer"]);
 
 export const propertyHighlightSchema = z.object({
+  isLeeAvailability: z.boolean().optional(),
   location: propertyLocationSchema.optional(),
   address: z.string().min(1),
   sizeSf: nonNegativeNumber,

@@ -587,6 +587,7 @@ const highlight = async (
   return {
     highlight: {
       ...propertyLocation(record),
+      ...(section === "availabilities" && record.Is_Lee_Availability__c === true ? { isLeeAvailability: true } : {}),
       address: address(record, source),
       sizeSf: numeric(record, ...sizePaths),
       type,

@@ -312,3 +312,8 @@ describe("NarrativeMcpBridgeClient", () => {
     spy.mockRestore();
   });
 });
+
+it("requests trailing absorption only for Geographic handoffs", () => {
+  expect(narrativeHandoffPrompt("job", { geographic: true })).toContain("net_absorption_t12");
+  expect(narrativeHandoffPrompt("job")).not.toContain("net_absorption_t12");
+});

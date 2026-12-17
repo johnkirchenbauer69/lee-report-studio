@@ -807,6 +807,7 @@ export class NarrativeService {
             createdAt: created.createdAt || reservation.createdAt,
             updatedAt: now,
             handoffPrompt: narrativeHandoffPrompt(created.jobId, {
+              geographic: reserved.templateId === "industrial-market-geographic",
               brokerContext: contexts.some((context) => Boolean(context.brokerContext)),
             }),
             expiresAt: created.expiresAt || undefined,

@@ -944,7 +944,20 @@ export function CanvasElement(props: Props) {
       );
     const linkedValue = element.linkBinding
       ? getByContextPath(data, element.linkBinding.path, element.bindingContext) : element.linkUrl;
-    if (mode === "data" && src && !props.cropping && !region &&
+    const home = props.pages?.find(page => page.anchor === "geographic-home" && !page.hidden);
+    const homeLogo = home?.elements.find(item => item.type === "image" && item.x < 140 && item.y < 90);
+    if (mode === "data" && home && homeLogo?.type === "image" && src && src === homeLogo.src &&
+        element.x < 140 && element.y < 90 && !props.cropping) {
+      const label = "Return to the market summary (Home, page 2)";
+      content = <a href={`#${home.anchor}`} title={label} aria-label={label} data-page-target={home.id}
+        style={{ display: "block", width: "100%", height: "100%", cursor: "pointer" }}
+        onPointerDown={event => event.stopPropagation()}
+        onClick={props.onNavigatePage ? event => {
+          event.preventDefault();
+          event.stopPropagation();
+          props.onNavigatePage?.(home.id);
+        } : undefined}>{content}</a>;
+    } else if (mode === "data" && src && !props.cropping && !region &&
         /^(overall-)?geographic-activity-map$/.test(element.id)) {
       const scope = element.id.startsWith("overall-") ? data : getByContextPath(data, "market", element.bindingContext);
       content = <>{content}<ActivityMapLinks src={src} scope={scope} width={element.width}

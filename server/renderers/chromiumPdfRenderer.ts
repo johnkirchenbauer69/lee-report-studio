@@ -1,6 +1,6 @@
 import { compressVectorPages } from "./compressVectorPages.ts";
 import { chromium, type BrowserServer } from "playwright";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFDict, PDFName, PDFString } from "pdf-lib";
 import { normalizeShadowMasks } from "./normalizeShadowMasks";
 
 export interface ServerReportRenderer<T> {
@@ -157,6 +157,14 @@ export class ChromiumPdfRenderer implements ServerReportRenderer<{
       });
       progress("pdf-metadata");
       const pdf = await PDFDocument.load(chromiumBytes);
+      // Chromium preserves the named destination but drops the HTML tooltip.
+      for (const sheet of pdf.getPages()) {
+        for (const ref of sheet.node.Annots()?.asArray() ?? []) {
+          const link = pdf.context.lookup(ref);
+          if (link instanceof PDFDict && link.get(PDFName.of("Dest"))?.toString() === "/geographic-home")
+            link.set(PDFName.of("Contents"), PDFString.of("Return to the market summary - Home, page 2"));
+        }
+      }
       const shadowMasks = normalizeShadowMasks(pdf);
       console.info("PDF shadow mask normalization", shadowMasks);
       pdf.setTitle(title);

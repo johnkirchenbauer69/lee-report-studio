@@ -370,6 +370,7 @@ export const reportElementSchema = z.discriminatedUnion("type", [
     .object({
       ...baseElementShape,
       type: z.literal("chart"),
+      showBuildingCounts: z.boolean().optional(),
       marketingChartId: z
         .enum([
           "availability_by_size",

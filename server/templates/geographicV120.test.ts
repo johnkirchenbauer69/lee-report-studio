@@ -73,3 +73,27 @@ it("keeps long streets and large SF ranges inside the original navy panel", () =
   expect(area.style.fontSize).toBeGreaterThan(address.style.fontSize!);
   expect(area.x + area.width).toBeLessThanOrEqual(panel.x + panel.width);
 });
+
+it("uses quarterly indicators and counted construction bars on every Geographic overview", () => {
+  const report = structuredClone(q2SampleReport);
+  Object.assign(report.historicalPeriods[0]!, {
+    quarterlyNetAbsorptionSf: 12345,
+    trailing12MonthNetAbsorptionSf: 54567,
+  });
+  Object.assign(report.sales[0]!, { price: 2000000, pricePerSf: 125, isLeeDeal: true });
+  Object.assign(report.availabilities[0]!, { type: "Industrial", isLeeAvailability: true });
+  const model = buildPresentationModel(report);
+  expect(model.geographicIndicatorRows[0]?.q2).toBe("12,345");
+  expect(model.indicatorRows[0]?.q2).toBe("54,567");
+  const sections = model.overallGeographic.activityIndex;
+  expect(sections[1]?.entries[0]?.metadata).toContain("$2.00M | $125.00/SF");
+  expect(sections[2]?.entries[0]).toMatchObject({ party: "", lee: true });
+  const pages = expandTemplatePages(geographicV120Template(geographicFamilyTemplate(sampleTemplate)), model);
+  expect(pages[1]?.anchor).toBe("geographic-home");
+  const elements = pages.flatMap(page => page.elements);
+  expect(elements.filter(item => item.type === "table" && item.sourcePath.endsWith("geographicIndicatorRows"))).toHaveLength(19);
+  expect(elements.filter(item => item.type === "chart" && item.showBuildingCounts)).toHaveLength(19);
+  expect(pages[3]?.elements.map(item => item.id)).toEqual(expect.arrayContaining([
+    "overall-activity-S1-lee", "overall-activity-A1-lee",
+  ]));
+});

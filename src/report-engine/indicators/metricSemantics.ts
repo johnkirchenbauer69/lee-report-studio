@@ -2,6 +2,7 @@ import { indicatorColor } from "./indicatorStyle";
 import type { IndustrialMarketReport } from "../schema/industrialMarketReport";
 
 export type IndicatorMetricKey =
+  | "quarterlyNetAbsorptionSf"
   | "trailing12MonthNetAbsorptionSf"
   | "vacancyRate"
   | "availabilityRate"

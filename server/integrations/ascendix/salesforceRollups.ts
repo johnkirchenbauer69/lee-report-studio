@@ -199,6 +199,8 @@ export const OVERALL_MARKET_PERIOD_METRICS = [
   ["availabilityRate", "availabilityRate"],
   ["underConstructionSf", "underConstructionSf"],
   ["deliveredSf", "deliveredSf"],
+  ["deliveredBuildings", "deliveredBuildings"],
+  ["underConstructionBuildings", "underConstructionBuildings"],
   ["salesVolume", "salesVolume"],
   ["salesTransactions", "salesTransactions"],
   ["medianSalesPricePsf", "medianSalesPricePerBuildingSf"],
@@ -257,6 +259,8 @@ export function aggregateQuarterlyMarketPeriod(
       inventory > 0 ? sum(rows, md.totalAvailableSf) / inventory : 0,
     underConstructionSf: sum(rows, md.underConstructionSf),
     deliveredSf: completeSum(rows, md.deliveredSf),
+    deliveredBuildings: completeSum(rows, md.deliveredBuildings),
+    underConstructionBuildings: completeSum(rows, md.underConstructionBuildings),
     salesVolume: completeSum(
       rows.map((row) => hasBlankVolumeAndZeroSales(row)
         ? { ...row, [md.salesVolume.apiName]: 0 }
